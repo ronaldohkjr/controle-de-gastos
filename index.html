@@ -14,6 +14,8 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+label.btn{cursor:pointer;position:relative}
 :focus-visible{outline:3px solid var(--em);outline-offset:2px}
 h1,h2,h3{line-height:1.08;margin:0}
 h2{font-size:22px;font-weight:800;margin:28px 0 12px}
@@ -315,10 +317,11 @@ function vConta(){
   <div class="wrap" style="max-width:720px">
    <h2>Pessoa que divide os gastos</h2><p class="hint">Nome usado na marcação de compras no cartão feitas por outra pessoa.</p>
    <div class="two"><input id="cfgP2" value="${esc(cfg().pessoa2||'')}" placeholder="Nome"><button class="btn" id="salvarP2">Salvar nome</button></div>
-   <h2>Backup</h2><p>${n} lançamentos guardados.</p>
-   <div class="acts" style="justify-content:flex-start"><button class="btn" id="bkDown">Baixar backup (.json)</button></div>
-   <h2>Importar backup</h2><p class="hint">Escolha um arquivo de backup (.json). Lançamentos com o mesmo código são substituídos; nada é apagado.</p>
-   <input type="file" id="bkFile" accept=".json,application/json"><p class="hint" id="bkMsg" role="status"></p>
+   <h2>Importar backup</h2><p>Envia para o banco os lançamentos de um arquivo de backup (.json) do seu aparelho. Lançamentos com o mesmo código são substituídos; nada é apagado.</p>
+   <label class="btn" style="display:inline-flex;align-items:center;width:auto">Escolher arquivo para importar<input type="file" id="bkFile" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label><p class="hint" id="bkMsg" role="status"></p>
+   <h2>Baixar backup</h2><p>Salva no seu aparelho uma cópia dos ${n} lançamentos guardados. Não muda nada no app.</p>
+   <div class="acts" style="justify-content:flex-start"><button class="btn g" id="bkDown" ${n?'':'disabled'}>Baixar cópia (.json)</button></div>
+   ${n?'':'<p class="hint">Ainda não há dados para baixar. Importe um backup primeiro.</p>'}
    <h2>Sair</h2><button class="btn g" id="sair">Sair deste aparelho</button>
   </div>`;
 }
@@ -352,7 +355,9 @@ function vMes(){
     <div class="kpi"><span>Entrou</span><b>${k(t.r)}</b></div>
     <div class="kpi"><span>Saldo</span><b style="color:${saldo<0?'var(--red)':'inherit'}">${k(saldo)}</b></div>
    </div></div></section><div class="wrap">`;
-  if(!l.length) h+=`<div class="status">Nenhum lançamento em ${ymLabel(cur)} ainda. Toque em “+ Lançar”.</div>`;
+  const vazio=!Object.keys(D).some(x=>x[0]==='m'&&D[x].itens.length);
+  if(vazio) h+=`<div class="status"><p>O banco ainda não tem nenhum lançamento.</p><a class="btn" href="#conta" style="display:inline-flex;align-items:center;text-decoration:none">Importar backup</a></div>`;
+  else if(!l.length) h+=`<div class="status">Nenhum lançamento em ${ymLabel(cur)} ainda. Toque em “+ Lançar”.</div>`;
   h+=`<div class="grid2"><div><h2>Por categoria</h2><div class="bars">${allc.map(([c,v])=>`<button class="bar${catSel===c?' sel':''}" data-cat="${esc(c)}"><span>${esc(catName(c))}</span><i><em style="width:${v/maxc*100}%"></em></i><b>${brl(v)}</b></button>`).join('')||'<p class="hint">Sem gastos categorizados.</p>'}</div>
    ${catSel?`<p class="hint">Filtrando por ${esc(catName(catSel))}. <button class="chip" data-cat="">Limpar</button></p>`:''}</div>
    <div><h2>Orçamento por grupo</h2><div class="bars">${orc.map(o=>{const v=t.sub[o.sub]||0,p=o.meta?v/o.meta:0;return`<div class="bar"><span>${esc(o.sub)}</span><i><em class="${p>1?'over':''}" style="width:${Math.min(100,p*100)}%"></em></i><b>${brl(v)}<br><span class="hint">meta ${brl(o.meta)}</span></b></div>`}).join('')}</div><p class="hint">Meta = média dos últimos 12 meses de cada grupo.</p>
