@@ -134,6 +134,10 @@ td.neg{color:#c00000}td.pos{color:#00803c}
 .ed{border:0;background:none;color:#777;width:28px;height:25px;padding:0;font-size:16px;line-height:1}
 .ed:hover{color:#000;background:#eee}
 td.hb{background:#daeef3}
+.blocks.lado{gap:14px}.blocks.lado .blk{flex:none}
+@media(min-width:900px){.blocks.lado{flex-wrap:nowrap;overflow-x:auto;padding-bottom:16px}.blocks.lado .blk{overflow:visible}}
+table.xl:not(.sum) th{font-size:11px;padding:3px 2px}
+table.xl:not(.sum) .cell{padding:1px 4px}
 td.cn .cell{color:#999}td.co .cell{color:#000;font-weight:700;background:#fde9d9}
 .xtot b{white-space:nowrap}
 @media(max-width:600px){.xtop{padding:8px 10px;gap:8px}.xtop .mnav{width:100%}.xtop .mnav h2{min-width:0;flex:1;font-size:22px}.xtot{width:100%}.xtot div{flex:1;padding:3px 6px}.xtot b{font-size:15px}.xact{margin-left:0}.blocks{padding:10px 8px;gap:12px}}
@@ -396,7 +400,7 @@ function blocksFor(ym){
   return [...seen].sort((a,b)=>{const i=order.indexOf(a),j=order.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});
 }
 const cell=(k,val,cls='',attrs='')=>`<input class="cell ${cls}" data-k="${esc(k)}" value="${esc(val)}" ${attrs} autocomplete="off" spellcheck="false">`;
-const COLA=[44,190,92,104,46,58,28], COLC=[40,200,62,92,46,58,76,28];
+const COLA=[34,138,82,90,46,54,24], COLC=[34,148,50,82,46,54,72,24];
 const cols=w=>`<colgroup>${w.map(x=>`<col style="width:${x}px">`).join('')}</colgroup>`;
 const sumW=w=>w.reduce((a,b)=>a+b,0);
 function blkA(conta,l){
@@ -436,7 +440,7 @@ function vMes(){
    <div class="xact">${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div></div>`;
   const vazio=!Object.keys(D).some(x=>x[0]==='m'&&D[x].itens.length);
   if(vazio) return h+`<div class="status"><p>O banco ainda não tem nenhum lançamento.</p><a class="btn" href="#conta" style="display:inline-flex;align-items:center;text-decoration:none">Importar backup</a></div>`;
-  h+=`<p class="hint wrap" style="max-width:none;margin:10px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks">`;
+  h+=`<p class="hint wrap" style="max-width:none;margin:10px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
   for(const b of bl){if(b==='c|*'){h+=blkC(l.filter(it=>it.t==='c'));continue}const conta=b.slice(2);h+=blkA(conta,l.filter(it=>it.t!=='c'&&it.c===conta))}
   h+=`</div><div class="blocks">`+resumo(l,t,bl)+`</div>`;
   return h;
