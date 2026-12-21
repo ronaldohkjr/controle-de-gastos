@@ -266,28 +266,68 @@ async function delItems(ids){
 let rt=null,importing=false;
 function schedule(){clearTimeout(rt);rt=setTimeout(()=>{if(importing)return;buildSuggest();const ae=document.activeElement;if(ae?.classList?.contains('cell')){pendingRender=true;return}if(!document.querySelector('dialog[open]')&&ae?.id!=='q')render()},300)}
 
+// ---------- cópia local (IndexedDB): abre na hora e depois busca só o que mudou ----------
+const idb=(()=>{let p;const open=()=>p=p||new Promise((ok,ko)=>{const r=indexedDB.open('controle-gastos',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+  const tx=(m,f)=>open().then(db=>new Promise((ok,ko)=>{const t=db.transaction('c',m),q=f(t.objectStore('c'));t.oncomplete=()=>ok(q?.result);t.onerror=()=>ko(t.error)}));
+  return{get:k=>tx('readonly',s=>s.get(k)).catch(()=>null),set:(k,v)=>tx('readwrite',s=>s.put(v,k)).catch(()=>{}),clear:()=>tx('readwrite',s=>s.clear()).catch(()=>{})}})();
+let marks={lt:null,xt:null};
+const cacheKey=()=>'u:'+user.id;
+const MARGEM=5000; // 5 s de folga
+const minus=ts=>new Date(new Date(ts).getTime()-MARGEM).toISOString();
+async function fetchAll(q){ // pagina em paralelo
+  const{count,error}=await q().select('id',{count:'exact',head:true});if(error)throw error;
+  const pages=[];for(let f=0;f<count;f+=1000)pages.push(q().select('*').order('id').range(f,f+999));
+  let n=0;const res=await Promise.all(pages.map(pr=>pr.then(r=>{if(r.error)throw r.error;n+=r.data.length;status('carregando '+n+'…');return r.data})));
+  return res.flat();
+}
+async function fetchSince(col,ts,table,cols){
+  const out=[];for(let f=0;;f+=1000){const{data,error}=await sb.from(table).select(cols).gte(col,minus(ts)).order(col).range(f,f+999);if(error)throw error;out.push(...data);if(data.length<1000)break}
+  return out;
+}
+const maxTs=(rows,col,old)=>rows.reduce((m,r)=>r[col]>m?r[col]:m,old||'');
 async function loadAll(){
-  const rows=[];
-  for(let from=0;;from+=1000){
-    const{data,error}=await sb.from('fin_lancamentos').select('*').order('id').range(from,from+999);
-    if(error)throw error;rows.push(...data);status('carregando '+rows.length+'…');if(data.length<1000)break;
-  }
-  const{data:docs,error:e2}=await sb.from('fin_docs').select('id,data');if(e2)throw e2;
-  D={};for(const d of docs)D[d.id]=d.data;
+  const[rows,docs,ex]=await Promise.all([fetchAll(()=>sb.from('fin_lancamentos')),sb.from('fin_docs').select('id,data'),sb.from('fin_excluidos').select('em').order('em',{ascending:false}).limit(1)]);
+  if(docs.error)throw docs.error;
+  D={};for(const d of docs.data)D[d.id]=d.data;
   for(const r of rows){const k='m'+r.mes;(D[k]=D[k]||{mes:r.mes,itens:[]}).itens.push(toItem(r))}
   for(const k in D)if(k[0]==='m')D[k].itens.sort((a,b)=>(a.ordem||0)-(b.ordem||0));
+  marks={lt:maxTs(rows,'atualizado_em'),xt:ex.data?.[0]?.em||new Date(0).toISOString()};
 }
+async function loadDelta(){
+  const[rows,docs,ex]=await Promise.all([fetchSince('atualizado_em',marks.lt,'fin_lancamentos','*'),sb.from('fin_docs').select('id,data'),fetchSince('em',marks.xt,'fin_excluidos','id,em')]);
+  if(docs.error)throw docs.error;
+  for(const d of docs.data)D[d.id]=d.data;
+  const gone=new Set(ex.map(x=>x.id)),upd=new Map(rows.map(r=>[r.id,r]));
+  if(gone.size||upd.size){
+    for(const k in D)if(k[0]==='m')D[k].itens=D[k].itens.filter(it=>!gone.has(it.id)&&!upd.has(it.id));
+    for(const r of rows){const k='m'+r.mes;(D[k]=D[k]||{mes:r.mes,itens:[]}).itens.push(toItem(r))}
+    for(const k in D)if(k[0]==='m')D[k].itens.sort((a,b)=>(a.ordem||0)-(b.ordem||0));
+  }
+  marks={lt:maxTs(rows,'atualizado_em',marks.lt),xt:maxTs(ex,'em',marks.xt)};
+  return rows.length+gone.size;
+}
+const saveCache=()=>idb.set(cacheKey(),{D,marks,v:1});
 async function start(){
   if(started)return;started=true;
-  $('main').innerHTML='<div class="status">Carregando seus dados…</div>';
+  const cached=await idb.get(cacheKey());
+  if(cached?.D&&cached.marks?.lt){D=cached.D;marks=cached.marks;loaded=true;status('atualizando…');buildSuggest();render()}
+  else $('main').innerHTML='<div class="status">Carregando seus dados… (só na primeira vez neste aparelho)</div>';
   const{data:m,error}=await sb.from('fin_membros').select('email').limit(1);
-  if(error||!m?.length){started=false;$('main').innerHTML=`<div class="wrap status"><p>O e-mail <b>${esc(user.email)}</b> ainda não tem acesso a este controle.</p><p>Peça para quem administra liberar o seu e-mail.</p><button class="btn g" id="sair">Sair</button></div>`;status('sem acesso');return}
-  try{await loadAll()}catch(e){started=false;$('main').innerHTML='<div class="status">Não consegui ler os dados ('+esc(e.message)+').</div>';status('erro');return}
-  loaded=true;status('sincronizado');buildSuggest();render();
+  if(error||!m?.length){started=false;loaded=false;D={};idb.clear();$('main').innerHTML=`<div class="wrap status"><p>O e-mail <b>${esc(user.email)}</b> ainda não tem acesso a este controle.</p><p>Peça para quem administra liberar o seu e-mail.</p><button class="btn g" id="sair">Sair</button></div>`;status('sem acesso');return}
+  try{
+    if(loaded){const n=await loadDelta();if(n){buildSuggest();schedule()}}
+    else{await loadAll();loaded=true;buildSuggest();render()}
+    status('sincronizado');saveCache();
+  }catch(e){
+    if(loaded){status('offline — mostrando cópia do aparelho')}
+    else{started=false;$('main').innerHTML='<div class="status">Não consegui ler os dados ('+esc(e.message)+').</div>';status('erro');return}
+  }
   if(window._rtOn)return;window._rtOn=1;
   sb.channel('fin').on('postgres_changes',{event:'*',schema:'public',table:'fin_lancamentos'},p=>{
     if(p.eventType==='DELETE')dropItem(p.old.id);else{dropItem(p.new.id);putItem(p.new.mes,toItem(p.new))}schedule();
   }).on('postgres_changes',{event:'*',schema:'public',table:'fin_docs'},p=>{if(p.new?.id)D[p.new.id]=p.new.data;schedule()}).subscribe();
+  // ao voltar para o app (celular), busca o que mudou e atualiza a cópia
+  document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||!loaded)return;try{const n=await loadDelta();if(n){buildSuggest();schedule()}saveCache()}catch{}});
 }
 function showLogin(mode,msg){
   $('fab').hidden=true;status('');
@@ -320,7 +360,7 @@ async function boot(){
   sb.auth.onAuthStateChange((ev,s)=>{
     if(ev==='PASSWORD_RECOVERY'){user=s?.user;setTimeout(()=>showLogin('nova'),0);return}
     if(s?.user&&!user){user=s.user;setTimeout(start,0)}
-    if(ev==='SIGNED_OUT'){user=null;started=false;loaded=false;D={};showLogin()}
+    if(ev==='SIGNED_OUT'){user=null;started=false;loaded=false;D={};idb.clear();showLogin()}
   });
   const{data:{session}}=await sb.auth.getSession();
   if(session){user=session.user;start()}else if(!location.hash.includes('type=recovery'))showLogin();
@@ -388,7 +428,7 @@ async function importar(file){
       msg('Importando… '+Math.min(i+500,L.length)+' de '+L.length);
     }
   }catch(e){importing=false;return msg('Erro na importação: '+e.message)}
-  importing=false;msg('Importação concluída: '+L.length+' lançamentos.');started=false;loaded=false;await start();location.hash='mes';
+  importing=false;msg('Importação concluída: '+L.length+' lançamentos.');started=false;loaded=false;await idb.clear();await start();location.hash='mes';
 }
 
 const nf2=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
