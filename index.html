@@ -226,8 +226,8 @@ async function delItems(ids){
   const{error}=await sb.from('fin_lancamentos').delete().in('id',ids);
   if(error){fail(error);throw error}status('salvo');
 }
-let rt=null;
-function schedule(){clearTimeout(rt);rt=setTimeout(()=>{buildSuggest();if(!document.querySelector('dialog[open]')&&document.activeElement?.id!=='q')render()},300)}
+let rt=null,importing=false;
+function schedule(){clearTimeout(rt);rt=setTimeout(()=>{if(importing)return;buildSuggest();if(!document.querySelector('dialog[open]')&&document.activeElement?.id!=='q')render()},300)}
 
 async function loadAll(){
   const rows=[];
@@ -327,8 +327,10 @@ function vConta(){
 }
 async function importar(file){
   const msg=t=>$('bkMsg')&&($('bkMsg').textContent=t);
-  let j;try{j=JSON.parse(await file.text())}catch(_){return msg('Arquivo inválido.')}
-  const L=j.lancamentos||[],Dc=j.docs||[];if(!L.length&&!Dc.length)return msg('O arquivo não tem lançamentos.');
+  msg('Lendo '+file.name+'…');
+  let j;try{j=JSON.parse(await file.text())}catch(_){return msg('Não consegui ler '+file.name+'. Se o arquivo está no OneDrive, abra a pasta e espere ele baixar, depois tente de novo.')}
+  const L=j.lancamentos||[],Dc=j.docs||[];if(!L.length)return msg(file.name+' não tem nenhum lançamento (é um backup vazio). Escolha outro arquivo.');
+  importing=true;
   try{
     for(const d of Dc){const{error}=await sb.from('fin_docs').upsert({id:d.id,data:d.data,atualizado_em:new Date().toISOString()});if(error)throw error}
     for(let i=0;i<L.length;i+=500){
@@ -336,8 +338,8 @@ async function importar(file){
       const{error}=await sb.from('fin_lancamentos').upsert(rows);if(error)throw error;
       msg('Importando… '+Math.min(i+500,L.length)+' de '+L.length);
     }
-  }catch(e){return msg('Erro na importação: '+e.message)}
-  msg('Importação concluída: '+L.length+' lançamentos.');started=false;loaded=false;await start();location.hash='mes';
+  }catch(e){importing=false;return msg('Erro na importação: '+e.message)}
+  importing=false;msg('Importação concluída: '+L.length+' lançamentos.');started=false;loaded=false;await start();location.hash='mes';
 }
 
 function vMes(){
