@@ -122,7 +122,7 @@ table.xl td{padding:0;border:1px solid #d9d9d9;height:25px;text-align:end;white-
 table.xl.sum td{padding:2px 8px}
 .cell{border:0;border-radius:0;min-height:0;height:25px;padding:1px 5px;font-size:14px;background:transparent;width:100%;color:#000}
 .cell:focus{outline:2px solid #217346;outline-offset:-2px;background:#fff}
-.cell.n{text-align:end;font-variant-numeric:tabular-nums}.cell.c{text-align:center;text-transform:uppercase}
+.cell.n{text-align:end;font-variant-numeric:tabular-nums}.cell.c{text-align:center;text-transform:uppercase}.cell.cc{text-align:center}
 td.y{background:#ffff00}
 td.deb .cell{color:#b0124a;font-weight:700}
 tr.new td{background:#f3f9ef}tr.new .cell::placeholder{color:#8aa892;font-style:italic}
@@ -134,6 +134,7 @@ td.neg{color:#c00000}td.pos{color:#00803c}
 .ed{border:0;background:none;color:#777;width:28px;height:25px;padding:0;font-size:16px;line-height:1}
 .ed:hover{color:#000;background:#eee}
 td.hb{background:#daeef3}
+td.cn .cell{color:#999}td.co .cell{color:#000;font-weight:700;background:#fde9d9}
 .xtot b{white-space:nowrap}
 @media(max-width:600px){.xtop{padding:8px 10px;gap:8px}.xtop .mnav{width:100%}.xtop .mnav h2{min-width:0;flex:1;font-size:22px}.xtot{width:100%}.xtot div{flex:1;padding:3px 6px}.xtot b{font-size:15px}.xact{margin-left:0}.blocks{padding:10px 8px;gap:12px}}
 </style>
@@ -153,7 +154,7 @@ td.hb{background:#daeef3}
  </div>
  <p class="hint" id="fFat" hidden></p>
  <label>Descrição<input id="fDesc" list="dlDesc" autocomplete="off" required></label>
- <datalist id="dlDesc"></datalist><datalist id="dlCat"></datalist><datalist id="dlSub"></datalist>
+ <datalist id="dlDesc"></datalist><datalist id="dlCat"></datalist><datalist id="dlSub"></datalist><datalist id="dlCards"></datalist>
  <div class="two">
   <label>Valor (R$)<input id="fValor" inputmode="decimal" required placeholder="0,00"></label>
   <label id="lParc">Parcelas<input id="fParc" type="number" min="1" max="48" value="1"></label>
@@ -323,6 +324,7 @@ function buildSuggest(){
   sug=new Map();
   Object.keys(D).filter(x=>x[0]==='m').sort().forEach(id=>{for(const it of D[id].itens||[]){const key=it.o.toLowerCase().trim();if(key)sug.set(key,{cat:it.cat||'',sub:it.sub||'',c:it.c,t:it.t,deb:it.deb})}});
   $('dlDesc').innerHTML=[...sug.keys()].slice(-600).map(s=>'<option value="'+esc(s)+'">').join('');
+  $('dlCards').innerHTML=cardList().map(x=>'<option value="'+esc(x)+'">').join('');
   $('dlCat').innerHTML=cfg().cats.map(c=>'<option value="'+esc(c.k)+'">'+esc(c.n)+'</option>').join('');
   $('dlSub').innerHTML=[...cfg().subs,'DEB'].map(x=>'<option value="'+esc(x)+'">'+(x==='DEB'?esc(p2()):'')+'</option>').join('');
 }
@@ -387,14 +389,14 @@ const fv=v=>v?nf2.format(v):'';
 let extraBlk=new Set(), focusNext=null, pendingRender=false;
 function blocksFor(ym){
   const c=cfg(), seen=new Set();
-  for(const m of [ym,addM(ym,-1),addM(ym,-2)])for(const it of items(m))seen.add((it.t==='c'?'c|':'a|')+it.c);
+  for(const m of [ym,addM(ym,-1),addM(ym,-2)])for(const it of items(m))seen.add(it.t==='c'?'c|*':'a|'+it.c);
   extraBlk.forEach(x=>seen.add(x));
   if(!seen.size&&c.contas[0])seen.add('a|'+c.contas[0]);
-  const order=[...c.contas.map(x=>'a|'+x),...c.cartoes.map(x=>'c|'+x.n)];
+  const order=[...c.contas.map(x=>'a|'+x),'c|*'];
   return [...seen].sort((a,b)=>{const i=order.indexOf(a),j=order.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});
 }
 const cell=(k,val,cls='',attrs='')=>`<input class="cell ${cls}" data-k="${esc(k)}" value="${esc(val)}" ${attrs} autocomplete="off" spellcheck="false">`;
-const COLA=[44,190,92,104,46,58,28], COLC=[40,200,62,92,46,58,28];
+const COLA=[44,190,92,104,46,58,28], COLC=[40,200,62,92,46,58,76,28];
 const cols=w=>`<colgroup>${w.map(x=>`<col style="width:${x}px">`).join('')}</colgroup>`;
 const sumW=w=>w.reduce((a,b)=>a+b,0);
 function blkA(conta,l){
@@ -407,30 +409,35 @@ function blkA(conta,l){
    <tr class="new" data-new="${esc(key)}"><td>${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia do novo lançamento"')}</td><td>${cell(nk+'o','','','list="dlDesc" placeholder="novo lançamento…" aria-label="Descrição do novo lançamento"')}</td><td>${cell(nk+'g','','n','inputmode="decimal" aria-label="Gasto do novo lançamento"')}</td><td>${cell(nk+'r','','n','inputmode="decimal" aria-label="Recebimento do novo lançamento"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Categoria do novo lançamento"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo do novo lançamento"')}</td><td></td></tr>
    <tr class="tot"><td colspan="2">TOTAL</td><td class="neg">${fv(g)}</td><td class="pos">${fv(r)}</td><td colspan="3"></td></tr></tbody></table></section>`;
 }
-function blkC(card,l){
-  const key='c|'+card;const cc=cfg().cartoes.find(x=>x.n===card);let tot=0,deb=0;
-  const rows=l.map(it=>{tot+=it.v;if(it.deb)deb+=it.v;const id=it.id;
-    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td>${cell('e:'+id+':p',it.p||'','c','aria-label="Parcela"')}</td><td class="${it.v?'y':''}">${cell('e:'+id+':v',fv(it.v),'n','inputmode="decimal" aria-label="Valor"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Tipo"')}</td><td class="${it.deb?'deb':''}">${cell('e:'+id+':sub',it.deb?'DEB':(it.sub||''),'c','list="dlSub" aria-label="Grupo (DEB = '+esc(p2())+')"')}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
-  const nk='n:'+key+':';
-  return `<section class="blk"><table class="xl" style="width:${sumW(COLC)}px">${cols(COLC)}<caption>CARTÃO ${esc(card.toUpperCase())}${cc?` <span class="hint">fecha dia ${cc.fecha}</span>`:''}</caption>
-   <thead><tr><th>DIA</th><th>OBS</th><th>PARCELA</th><th>VALOR</th><th>TIPO</th><th>SUB</th><th></th></tr></thead><tbody>${rows}
-   <tr class="new" data-new="${esc(key)}"><td>${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia da nova compra"')}</td><td>${cell(nk+'o','','','list="dlDesc" placeholder="nova compra…" aria-label="Descrição da nova compra"')}</td><td>${cell(nk+'p','','c','placeholder="1|10" aria-label="Parcelas da nova compra"')}</td><td>${cell(nk+'v','','n','inputmode="decimal" aria-label="Valor da nova compra"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Tipo da nova compra"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo da nova compra"')}</td><td></td></tr>
-   <tr class="tot"><td colspan="3">TOTAL FATURA</td><td class="neg">${fv(tot)}</td><td colspan="3"></td></tr>
-   ${deb?`<tr class="tot"><td colspan="3">${esc(p2().toUpperCase())} (DEB)</td><td>${fv(deb)}</td><td colspan="3"></td></tr><tr class="tot"><td colspan="3">MEU</td><td>${fv(tot-deb)}</td><td colspan="3"></td></tr>`:''}</tbody></table></section>`;
+const CARD0='Nubank';
+function cardList(){const n=new Set([CARD0,...cfg().cartoes.map(x=>x.n)]);for(const k in D)if(k[0]==='m')for(const it of D[k].itens)if(it.t==='c')n.add(it.c);return[...n]}
+function cardName(s){s=(s||'').trim();if(!s)return CARD0;const l=s.toLowerCase();const L=cardList();
+  return L.find(x=>x.toLowerCase()===l)||L.find(x=>x.toLowerCase().startsWith(l))||s.replace(/\b\w/g,c=>c.toUpperCase())}
+function blkC(l){
+  const key='c|*';let tot=0,deb=0;const per={};
+  const rows=l.map(it=>{tot+=it.v;if(it.deb)deb+=it.v;per[it.c]=(per[it.c]||0)+it.v;const id=it.id;
+    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td>${cell('e:'+id+':p',it.p||'','c','aria-label="Parcela"')}</td><td class="${it.v?'y':''}">${cell('e:'+id+':v',fv(it.v),'n','inputmode="decimal" aria-label="Valor"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Tipo"')}</td><td class="${it.deb?'deb':''}">${cell('e:'+id+':sub',it.deb?'DEB':(it.sub||''),'c','list="dlSub" aria-label="Grupo (DEB = '+esc(p2())+')"')}</td><td class="${it.c===CARD0?'cn':'co'}">${cell('e:'+id+':c',it.c,'cc','list="dlCards" aria-label="Cartão"')}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
+  const nk='n:'+key+':';const ks=Object.keys(per).filter(k=>Math.abs(per[k])>=0.005).sort((a,b)=>(a===CARD0?-1:b===CARD0?1:a.localeCompare(b)));
+  return `<section class="blk"><table class="xl" style="width:${sumW(COLC)}px">${cols(COLC)}<caption>CARTÃO <span class="hint">em branco = ${CARD0}</span></caption>
+   <thead><tr><th>DIA</th><th>OBS</th><th>PARCELA</th><th>VALOR</th><th>TIPO</th><th>SUB</th><th>CARTÃO</th><th></th></tr></thead><tbody>${rows}
+   <tr class="new" data-new="${esc(key)}"><td>${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia da nova compra"')}</td><td>${cell(nk+'o','','','list="dlDesc" placeholder="nova compra…" aria-label="Descrição da nova compra"')}</td><td>${cell(nk+'p','','c','placeholder="1|10" aria-label="Parcelas da nova compra"')}</td><td>${cell(nk+'v','','n','inputmode="decimal" aria-label="Valor da nova compra"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Tipo da nova compra"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo da nova compra"')}</td><td>${cell(nk+'c','','cc','list="dlCards" placeholder="'+CARD0+'" aria-label="Cartão da nova compra (em branco = '+CARD0+')"')}</td><td></td></tr>
+   <tr class="tot"><td colspan="3">TOTAL CARTÕES</td><td class="neg">${fv(tot)}</td><td colspan="4"></td></tr>
+   ${ks.length>1?ks.map(k=>`<tr class="tot"><td colspan="3" style="font-weight:500">${esc(k.toUpperCase())}</td><td style="font-weight:500">${fv(per[k])}</td><td colspan="4"></td></tr>`).join(''):''}
+   ${deb?`<tr class="tot"><td colspan="3">${esc(p2().toUpperCase())} (DEB)</td><td>${fv(deb)}</td><td colspan="4"></td></tr><tr class="tot"><td colspan="3">MEU</td><td>${fv(tot-deb)}</td><td colspan="4"></td></tr>`:''}</tbody></table></section>`;
 }
 function vMes(){
   const l=items(cur), t=totals(l), prev=monthSum(addM(cur,-1));
   const saldo=t.r-t.g, dg=prev?t.g-prev.g:null, c=cfg();
   const bl=blocksFor(cur);
-  const others=[...c.contas.map(x=>'a|'+x),...c.cartoes.map(x=>'c|'+x.n)].filter(x=>!bl.includes(x));
+  const others=[...c.contas.map(x=>'a|'+x),'c|*'].filter(x=>!bl.includes(x));
   let h=`<div class="xtop"><div class="mnav"><button class="ib" data-m="-1" aria-label="Mês anterior">‹</button><h2>${ymLabel(cur)}</h2><button class="ib" data-m="1" aria-label="Próximo mês">›</button></div>
    <div class="xtot"><div><span style="color:#c00000">Gasto</span><b style="color:#c00000">${brl(t.g)}</b></div><div><span style="color:#002060">Receita</span><b style="color:#002060">${brl(t.r)}</b></div><div><span style="color:#0070c0">Saldo</span><b style="color:${saldo<0?'#c00000':'#0070c0'}">${brl(saldo)}</b></div></div>
    ${dg!=null?`<span class="hint">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto vs mês anterior</span>`:''}
-   <div class="xact">${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x[0]==='c'?'Cartão ':''}${esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div></div>`;
+   <div class="xact">${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div></div>`;
   const vazio=!Object.keys(D).some(x=>x[0]==='m'&&D[x].itens.length);
   if(vazio) return h+`<div class="status"><p>O banco ainda não tem nenhum lançamento.</p><a class="btn" href="#conta" style="display:inline-flex;align-items:center;text-decoration:none">Importar backup</a></div>`;
   h+=`<p class="hint wrap" style="max-width:none;margin:10px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks">`;
-  for(const b of bl){const conta=b.slice(2);const li=l.filter(it=>(b[0]==='c')===(it.t==='c')&&it.c===conta);h+=b[0]==='c'?blkC(conta,li):blkA(conta,li)}
+  for(const b of bl){if(b==='c|*'){h+=blkC(l.filter(it=>it.t==='c'));continue}const conta=b.slice(2);h+=blkA(conta,l.filter(it=>it.t!=='c'&&it.c===conta))}
   h+=`</div><div class="blocks">`+resumo(l,t,bl)+`</div>`;
   return h;
 }
@@ -438,11 +445,11 @@ function resumo(l,t,bl){
   const c=cfg();
   // categorias x contas (como a tabela TOTAL da planilha)
   const per={};for(const b of bl)per[b]={};
-  for(const it of l){if(it.t==='e'||it.deb)continue;const b=(it.t==='c'?'c|':'a|')+it.c;const k=it.cat||'—';if(per[b])per[b][k]=(per[b][k]||0)+it.v}
+  for(const it of l){if(it.t==='e'||it.deb)continue;const b=it.t==='c'?'c|*':'a|'+it.c;const k=it.cat||'—';if(per[b])per[b][k]=(per[b][k]||0)+it.v}
   const cats=[...c.cats.map(x=>x.k),...Object.keys(t.cat).filter(x=>!c.cats.find(y=>y.k===x))];
   if(bl.some(b=>per[b]['—']))cats.push('—');
   const tc=k=>bl.reduce((a,b)=>a+(per[b][k]||0),0);
-  let h=`<section class="blk"><table class="xl sum"><caption>TOTAL POR CATEGORIA</caption><thead><tr><th></th><th>TOTAL</th>${bl.map(b=>`<th>${esc(b.slice(2).toUpperCase())}${b[0]==='c'?'<br><span class="hint">cartão</span>':''}</th>`).join('')}</tr></thead><tbody>
+  let h=`<section class="blk"><table class="xl sum"><caption>TOTAL POR CATEGORIA</caption><thead><tr><th></th><th>TOTAL</th>${bl.map(b=>`<th>${b==='c|*'?'CARTÃO':esc(b.slice(2).toUpperCase())}</th>`).join('')}</tr></thead><tbody>
    ${cats.map(k=>`<tr><th class="lh">${esc(k==='—'?'SEM CATEGORIA':catName(k).toUpperCase()+' ('+k+')')}</th><td><b>${fv(tc(k))}</b></td>${bl.map(b=>`<td>${fv(per[b][k]||0)}</td>`).join('')}</tr>`).join('')}
    <tr class="tot"><td>TOTAL</td><td>${fv(cats.reduce((a,k)=>a+tc(k),0))}</td>${bl.map(b=>`<td>${fv(Object.values(per[b]).reduce((a,x)=>a+x,0))}</td>`).join('')}</tr></tbody></table></section>`;
   const orc=D.fixas?.orcamento||[];
@@ -472,6 +479,7 @@ function editCell(inp){
     if(v>0){it.t=f==='g'?'s':'e';it.v=v}else if((f==='g')===(it.t==='s'))it.v=0;else return}
   else if(f==='v'){const v=s?parseV(s):0;if(isNaN(v)){toast('Valor inválido');return}it.v=v}
   else if(f==='p'){if(s&&s!=='-')it.p=s.replace('/','|');else delete it.p}
+  else if(f==='c'&&it.t==='c')it.c=cardName(s);
   else if(f==='cat'){if(s)it.cat=s.toUpperCase();else delete it.cat}
   else if(f==='sub'){const u=s.toUpperCase();delete it.sub;delete it.deb;if(u==='DEB'&&it.t==='c')it.deb=1;else if(u)it.sub=u}
   if(JSON.stringify(it)===JSON.stringify(it0))return;
@@ -479,8 +487,9 @@ function editCell(inp){
 }
 async function commitNew(tr,loud){
   if(tr._busy)return true;
-  const key=tr.dataset.new,kind=key[0],conta=key.slice(2),o={};
+  const key=tr.dataset.new,kind=key[0],o={};
   tr.querySelectorAll('.cell').forEach(i=>o[kParts(i.dataset.k).f]=i.value.trim());
+  const conta=kind==='c'?cardName(o.c):key.slice(2);
   let t,v;
   if(kind==='c'){v=parseV(o.v||'');if(!o.v||isNaN(v)){if(loud)toast('Preencha o valor');return false}t='c'}
   else{const g=parseV(o.g||''),r=parseV(o.r||'');if(g>0){t='s';v=g}else if(r>0){t='e';v=r}else{if(loud)toast('Preencha o gasto ou o recebimento');return false}}
