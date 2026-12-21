@@ -1,0 +1,11 @@
+# Nunca versionar dados financeiros
+*.xlsx
+*.xls
+*.csv
+*.json
+*.pdf
+*.jpg
+*.png
+docs/
+.claude/
+__pycache__/
