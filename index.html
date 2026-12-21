@@ -135,6 +135,7 @@ td.neg{color:#c00000}td.pos{color:#00803c}
 .ed:hover{color:#000;background:#eee}
 td.hb{background:#daeef3}
 td.ip{padding:0!important;min-width:84px}
+.hideblk{float:inline-end;font-size:11px;width:auto;padding:0 6px;color:#666}
 table.fx th.hh{background:#daeef3}
 .blocks.lado{gap:14px}.blocks.lado .blk{flex:none}
 @media(min-width:900px){.blocks.lado{flex-wrap:nowrap;overflow-x:auto;padding-bottom:16px}.blocks.lado .blk{overflow:visible}}
@@ -341,7 +342,7 @@ function renderTabs(){
   const y=view==='anos'?yearSel:+cur.slice(0,4);
   let h=`<button class="ar" data-ty="-1" aria-label="Ano anterior">◂</button><span class="yr">${y}</span><button class="ar" data-ty="1" aria-label="Próximo ano">▸</button>`;
   h+=MES.map((m,i)=>{const ym=y+'-'+pad(i+1);return`<button data-tm="${ym}" class="${view==='mes'&&cur===ym?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`}).join('');
-  h+=`<span class="gap"></span>`+[['anos','Final'],['fixas','Contas fixas'],['patrimonio','Patrimônio'],['busca','Busca']].map(([v,n])=>`<button data-tv="${v}" class="${view===v?'on':''}">${n}</button>`).join('');
+  h+=`<span class="gap"></span>`+[['anos','Final'],['patrimonio','Patrimônio'],['busca','Busca']].map(([v,n])=>`<button data-tv="${v}" class="${view===v?'on':''}">${n}</button>`).join('');
   const T=$('tabs'),sl=T.scrollLeft;T.innerHTML=h;T.scrollLeft=sl;
   const on=T.querySelector('.on');if(on&&(on.offsetLeft<T.scrollLeft||on.offsetLeft+on.offsetWidth>T.scrollLeft+T.clientWidth))T.scrollLeft=on.offsetLeft-60;
 }
@@ -352,7 +353,6 @@ function render(){
   $('fab').hidden=view!=='mes';
   const m=$('main');
   if(view==='mes')m.innerHTML=vMes();
-  else if(view==='fixas')m.innerHTML=vFixas();
   else if(view==='anos')m.innerHTML=vAnos();
   else if(view==='patrimonio'){m.innerHTML=vPat();drawLines()}
   else if(view==='busca'){m.innerHTML=vBusca();const s=$('q');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
@@ -444,8 +444,9 @@ function vMes(){
   const vazio=!Object.keys(D).some(x=>x[0]==='m'&&D[x].itens.length);
   if(vazio) return h+`<div class="status"><p>O banco ainda não tem nenhum lançamento.</p><a class="btn" href="#conta" style="display:inline-flex;align-items:center;text-decoration:none">Importar backup</a></div>`;
   h+=`<p class="hint wrap" style="max-width:none;margin:10px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
-  for(const b of bl){if(b==='c|*'){h+=blkC(l.filter(it=>it.t==='c'));continue}const conta=b.slice(2);h+=blkA(conta,l.filter(it=>it.t!=='c'&&it.c===conta))}
-  h+=`</div><div class="blocks">`+resumo(l,t,bl)+`</div>`;
+  for(const b of bl){let x=b==='c|*'?blkC(l.filter(it=>it.t==='c')):blkA(b.slice(2),l.filter(it=>it.t!=='c'&&it.c===b.slice(2)));
+    if(extraBlk.has(b))x=x.replace('</caption>',` <button class="ed hideblk" data-hb="${esc(b)}" title="Ocultar esta conta" aria-label="Ocultar esta conta">✕ ocultar</button></caption>`);h+=x}
+  h+=`</div><div class="blocks">`+resumo(l,t,bl)+`</div>`+fixasTable();
   return h;
 }
 function resumo(l,t,bl){
@@ -463,8 +464,6 @@ function resumo(l,t,bl){
   if(orc.length)h+=`<section class="blk"><table class="xl sum"><caption>GRUPOS</caption><thead><tr><th></th><th>GASTO</th><th>META</th><th>%</th></tr></thead><tbody>${orc.map(o=>{const v=t.sub[o.sub]||0,p=o.meta?v/o.meta:0;return`<tr><th class="lh">${esc(o.sub)}</th><td class="${p>1?'neg':''}">${fv(v)||'0,00'}</td><td>${fv(o.meta)}</td><td class="${p>1?'neg':''}">${Math.round(p*100)}%</td></tr>`}).join('')}</tbody></table><p class="hint" style="margin:6px 8px">Meta = média dos últimos 12 meses.</p></section>`;
   const cards=Object.keys(t.card);
   if(cards.length)h+=`<section class="blk"><table class="xl sum"><caption>CARTÕES</caption><thead><tr><th></th><th>FECHA</th><th>FATURA</th><th>${esc(p2().toUpperCase())}</th><th>MEU</th></tr></thead><tbody>${cards.map(k=>{const cc=c.cartoes.find(x=>x.n===k);const d=t.deb[k]||0;return`<tr><th class="lh">${esc(k.toUpperCase())}</th><td>${cc?cc.fecha:''}</td><td><b>${fv(t.card[k])}</b></td><td>${fv(d)}</td><td>${fv(t.card[k]-d)}</td></tr>`}).join('')}</tbody></table></section>`;
-  const F=(D.fixas?.lista||[]).filter(f=>f.ativo),st=fixaStatus(cur);
-  if(F.length)h+=`<section class="blk"><table class="xl sum"><caption>CONTAS FIXAS</caption><thead><tr><th></th><th>FORMA</th><th>STATUS</th><th>PREVISTO</th><th>PAGO</th></tr></thead><tbody>${F.map(f=>`<tr><th class="lh">${esc(f.nome.toUpperCase())}</th><td style="text-align:start">${esc(f.forma||'')}</td><td style="text-align:start">${fxCell(f,st)}</td><td class="y ip">${cell('fx:'+f.id+':prev',fv(prevOf(f,cur)),'n','inputmode="decimal" aria-label="Previsto de '+esc(f.nome)+'"')}</td><td>${st[f.id]?fv(fxValor(f,cur,st))||'—':''}</td></tr>`).join('')}<tr class="tot"><td colspan="2">TOTAL</td><td style="text-align:start">${F.filter(f=>st[f.id]).length} de ${F.length} pagas</td><td>${fv(F.reduce((a,f)=>a+prevOf(f,cur),0))}</td><td>${fv(F.reduce((a,f)=>a+(st[f.id]?fxValor(f,cur,st):0),0))}</td></tr></tbody></table></section>`;
   return h;
 }
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
@@ -568,24 +567,21 @@ function moveCell(inp,dir){
   const nx=r?.children[idx]?.querySelector('.cell');if(nx){nx.focus();nx.select()}
 }
 
-function vFixas(){
+function fixasTable(){
   const F=D.fixas?.lista||[];const hist=[];for(let i=12;i>=1;i--)hist.push(addM(cur,-i));
   const ativos=F.filter(f=>f.ativo);const tot=ativos.reduce((a,f)=>a+prevOf(f,cur),0);
   const st=fixaStatus(cur),SS={};for(const m of hist)SS[m]=fixaStatus(m);
   const media=f=>{const v=hist.map(m=>fxValor(f,m,SS[m])).filter(x=>x>0);return v.length?v.reduce((a,b)=>a+b,0)/v.length:0};
   const pagoTot=ativos.reduce((a,f)=>a+(st[f.id]?fxValor(f,cur,st):0),0);
-  return `<div class="xtop"><div class="mnav"><button class="ib" data-m="-1" aria-label="Mês anterior">‹</button><h2>Contas fixas · ${MS[+cur.slice(5)-1]}/${cur.slice(2,4)}</h2><button class="ib" data-m="1" aria-label="Próximo mês">›</button></div>
-   <div class="xtot"><div><span>Previsto no mês</span><b>${brl(tot)}</b></div><div><span style="color:#00803c">Pago</span><b>${brl(pagoTot)}</b></div><div><span>Pagas</span><b>${ativos.filter(f=>st[f.id]).length} de ${ativos.length}</b></div></div>
-   <div class="xact"><button class="chip" id="newFixa">+ Nova conta fixa</button></div></div>
-   <p class="hint wrap" style="max-width:none;margin:10px 0 0">O <b>previsto</b> é editável: clique, digite e saia da célula. Vale para este mês e para os seguintes, até você mudar de novo. As colunas azuis são o que foi pago nos 12 meses anteriores, com a média ao lado, para servir de base.</p>
-   <div class="blocks"><section class="blk"><table class="xl sum fx"><caption>CONTAS FIXAS · ${ymLabel(cur).toUpperCase()}</caption><thead><tr><th></th><th>PAGAMENTO</th><th>STATUS</th><th>PREVISTO</th><th>PAGO</th>${hist.map(m=>`<th class="hh">${MS[+m.slice(5)-1]}/${m.slice(2,4)}</th>`).join('')}<th>MÉDIA</th><th></th></tr></thead><tbody>
+  if(!F.length)return`<div class="blocks"><section class="blk"><table class="xl sum"><caption>CONTAS FIXAS <button class="chip mini" id="newFixa">+ Nova conta fixa</button></caption></table></section></div>`;
+  return `<div class="blocks"><section class="blk"><table class="xl sum fx"><caption>CONTAS FIXAS · ${ymLabel(cur).toUpperCase()} <span class="hint" style="font-weight:400;margin-inline-start:8px">previsto ${brl(tot)} · pago ${brl(pagoTot)} · ${ativos.filter(f=>st[f.id]).length} de ${ativos.length} pagas</span> <button class="chip mini" id="newFixa">+ Nova conta fixa</button></caption><thead><tr><th></th><th>PAGAMENTO</th><th>STATUS</th><th>PREVISTO</th><th>PAGO</th>${hist.map(m=>`<th class="hh">${MS[+m.slice(5)-1]}/${m.slice(2,4)}</th>`).join('')}<th>MÉDIA</th><th></th></tr></thead><tbody>
    ${ativos.map(f=>{const pv=prevOf(f,cur),pg=st[f.id]?fxValor(f,cur,st):0,md=media(f);return`<tr><th class="lh">${esc(f.nome.toUpperCase())}${f.parc?` <span class="hint">${esc(f.parc)}</span>`:''}</th><td style="text-align:start">${esc(f.forma||'')}</td><td style="text-align:start;white-space:nowrap">${fxCell(f,st)}</td>
     <td class="y ip">${cell('fx:'+f.id+':prev',fv(pv),'n','inputmode="decimal" aria-label="Previsto de '+esc(f.nome)+' em '+esc(ymLabel(cur))+'"')}</td>
     <td class="${pg&&pv&&Math.abs(pg-pv)>=0.01?(pg>pv?'neg':'pos'):''}"><b>${st[f.id]?(fv(pg)||'—'):''}</b></td>
     ${hist.map(m=>`<td class="hb">${fv(fxValor(f,m,SS[m]))||''}</td>`).join('')}<td><b>${fv(md)}</b></td><td><button class="ed" data-fe="${esc(f.id)}" aria-label="Editar ${esc(f.nome)}" title="Editar">⋯</button></td></tr>`}).join('')}
    <tr class="tot"><td colspan="3">TOTAL</td><td>${fv(tot)}</td><td>${fv(pagoTot)}</td>${hist.map(m=>`<td>${fv(ativos.reduce((a,f)=>a+fxValor(f,m,SS[m]),0))}</td>`).join('')}<td>${fv(ativos.reduce((a,f)=>a+media(f),0))}</td><td></td></tr></tbody></table></section></div>
    ${F.some(f=>!f.ativo)?`<div class="wrap" style="max-width:none"><h2>Inativas</h2><div class="chips">${F.filter(f=>!f.ativo).map(f=>`<button class="chip" data-fe="${esc(f.id)}">${esc(f.nome)}</button>`).join('')}</div></div>`:''}
-   <p class="hint wrap" style="max-width:none">A conta fica paga sozinha quando aparece no mês um lançamento (Itaú, Carteira ou cartão) com o nome dela na descrição — passe o mouse no ✓ para ver qual. Se não reconhecer, use “✓ pago” para marcar à mão, ou edite a conta (⋯) e coloque as palavras que aparecem na descrição.</p>`;
+   <p class="hint wrap" style="max-width:none">O previsto (amarelo) é editável e vale deste mês em diante. As colunas azuis são o que foi pago nos 12 meses anteriores, com a média. A conta fica paga sozinha quando aparece no mês um lançamento (Itaú, Carteira ou cartão) com o nome dela na descrição — passe o mouse no ✓ para ver qual. Se não reconhecer, use “✓ pago” para marcar à mão, ou edite a conta (⋯) e coloque as palavras que aparecem na descrição.</p>`;
 }
 
 function yearSums(y){
@@ -781,7 +777,7 @@ $('frmI').addEventListener('submit',async e=>{e.preventDefault();const doc=struc
 $('iDel').onclick=async()=>{const doc=structuredClone(D.invest);doc.lista=doc.lista.filter(y=>y.id!==IV.id);$('dlgInv').close();D.invest=doc;render();await save('invest',doc)};
 
 // ---------- events ----------
-$('fab').onclick=()=>view==='fixas'?openFixa(null):openForm(null);
+$('fab').onclick=()=>openForm(null);
 $('main').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.m){cur=addM(cur,+b.dataset.m);catSel=null;render();scrollTo(0,0)}
@@ -798,6 +794,7 @@ $('main').addEventListener('click',async e=>{
   else if(b.dataset.fu){marcaFixa(b.dataset.fu,false)}
   else if(b.dataset.inv){openInv(D.invest.lista.find(x=>x.id===b.dataset.inv))}
   else if(b.id==='newFixa')openFixa(null);
+  else if(b.dataset.hb){extraBlk.delete(b.dataset.hb);render()}
   else if(b.id==='newInv')openInv(null);
   else if(b.id==='sair'){await sb.auth.signOut();location.hash=''}
   else if(b.id==='salvarP2'){const c=structuredClone(cfg());c.pessoa2=$('cfgP2').value.trim();D.cfg=c;await save('cfg',c);toast('Nome salvo')}
@@ -832,7 +829,7 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(b.dataset.tv){if(b.dataset.tv==='anos')yearSel=+cur.slice(0,4);if(location.hash==='#'+b.dataset.tv)render();else location.hash=b.dataset.tv}
 });
 $('main').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;clearTimeout(window._qt);window._qt=setTimeout(render,250)}});
-function route(){const h=location.hash.slice(1);view=['mes','fixas','anos','patrimonio','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
+function route(){const h=location.hash.slice(1);view=['mes','anos','patrimonio','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
 addEventListener('hashchange',route);
 addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft'&&(view==='mes'||view==='fixas')){cur=addM(cur,-1);render()}if(e.key==='ArrowRight'&&(view==='mes'||view==='fixas')){cur=addM(cur,1);render()}});
 addEventListener('claude:export',e=>e.detail.setRows('#main',items(cur).map(it=>({Dia:String(it.d??''),Conta:it.c,Descrição:it.o,Valor:brl(it.v),Tipo:{s:'Gasto',e:'Recebimento',c:'Cartão'}[it.t],Categoria:catName(it.cat),Grupo:it.sub||'',Parcela:it.p||''}))));
