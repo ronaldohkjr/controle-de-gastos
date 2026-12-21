@@ -543,7 +543,7 @@ function vAnos(){
    ${cats.length?`<div class="bars">${cats.map(c=>`<div class="bar"><span>${esc(catName(c))}</span><i style="display:grid;gap:2px;background:none;height:auto"><i><em style="width:${(Y.cat[c]||0)/mc*100}%"></em></i><i><em style="width:${(P.cat[c]||0)/mc*100}%;background:var(--mut)"></em></i></i><b>${brl(Y.cat[c]||0)}<br><span class="hint">${brl(P.cat[c]||0)}</span></b></div>`).join('')}</div>`:'<p class="hint">Sem categorias para este ano.</p>'}
    <h2>Todos os anos</h2><div class="scroll"><table><thead><tr><th>Ano</th><th>Saiu</th><th>Entrou</th><th>Saldo</th><th>Média/mês</th></tr></thead><tbody>
    ${rows.map(r=>`<tr class="${r.y===yearSel?'cur':''}"><td><button class="chip" data-ys="${r.y}">${r.y}</button></td><td>${brl(r.g)}</td><td>${brl(r.r)}</td><td style="color:${r.r-r.g<0?'var(--red)':'inherit'}">${brl(r.r-r.g)}</td><td>${brl(r.n?r.g/r.n:0)}</td></tr>`).join('')}
-   </tbody></table></div><p class="hint">2015–2019 vêm dos totais da aba Final; de 2020 em diante, dos lançamentos. 2012–2014 ainda não foram importados.</p></div>`;
+   </tbody></table></div><p class="hint">Todos os anos vêm dos lançamentos importados das planilhas (fev/2012 em diante).</p></div>`;
 }
 
 let lines=[];
