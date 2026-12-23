@@ -166,6 +166,10 @@ table.xl.sum tr.qz td{background:#f2f2f2;font-weight:700}
 tr.sec .chip{margin-inline-start:8px}
 @media(max-width:600px){.part{padding:8px 8px 0}.part button{flex:1;padding:0 4px;font-size:14px}.cu{display:none}table.fx .cp{font-size:0!important;padding:0!important;border-inline:0!important}table.fx caption .hint{display:none}.fx th.lh,.fx tr.tot td:first-child,.fx tr.sec td,.fx caption{white-space:normal!important}.fx th.lh{max-width:112px}.fx .chip.mini{padding:0 6px}table.xl.sum td{padding:2px 5px}table.xl.sum .qz td:first-child{white-space:normal}.xtot{flex-wrap:wrap}.xtot div{flex:1 1 40%!important}}
 @media(max-width:600px){.xtop{padding:8px 10px;gap:8px}.xtop .mnav{width:100%}.xtop .mnav h2{min-width:0;flex:1;font-size:22px}.xtot{width:100%}.xtot div{flex:1;padding:3px 6px}.xtot b{font-size:15px}.xact{margin-left:0}.blocks{padding:10px 8px;gap:12px}}
+.rend caption b{position:sticky;left:8px}@media(max-width:600px){.rend caption b{display:inline-block;max-width:330px;white-space:normal}}
+.rend td small{display:block;font-size:11px;font-weight:400;opacity:.75;line-height:1.2}
+.rend tbody th.lh,.rend thead th:first-child,.rend .tot td:first-child{position:sticky;left:0;z-index:1}
+@media(max-width:700px){.rend tbody th.lh,.rend .tot td:first-child{white-space:normal;min-width:104px;max-width:120px}}
 </style>
 </head>
 <body>
@@ -442,7 +446,7 @@ function render(){
   const m=$('main');
   if(view==='mes')m.innerHTML=vMes();
   else if(view==='anos')m.innerHTML=vAnos();
-  else if(view==='invest'){m.innerHTML=vInv();drawLines()}
+  else if(view==='invest'){m.innerHTML=vInv();const rb=m.querySelector('.rend').parentNode;rb.scrollLeft=rb.scrollWidth;drawLines()}
   else if(view==='patrimonio'){m.innerHTML=vPat();drawLines()}
   else if(view==='busca'){m.innerHTML=vBusca();const s=$('q');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
   else if(view==='conta')m.innerHTML=vConta();
@@ -947,7 +951,7 @@ function vInv(){
   const I=D.invest?.lista||[],Y=String(yearSel),T=I.map(x=>({x,L:invLinhas(x)}));
   const viva=T.filter(t=>t.x.saldo>0),mort=T.filter(t=>!(t.x.saldo>0)),show=[...viva.sort((a,b)=>b.x.saldo-a.x.saldo),...(invZero?mort:[])];
   const soma=(L,f)=>r2(L.filter(f).reduce((a,l)=>a+l.r,0)),tot=r2(I.reduce((a,x)=>a+(x.saldo||0),0));
-  const mes=Array.from({length:12},(_,i)=>Y+'-'+pad(i+1)),doAno=T.filter(t=>t.L.some(l=>l.d.startsWith(Y)&&(l.v||l.m||l.r)));
+  const mes=Array.from({length:12},(_,i)=>Y+'-'+pad(i+1)),doAno=T.filter(t=>t.L.some(l=>l.d.startsWith(Y)&&(l.v||l.m||l.r))).sort((a,b)=>(b.x.saldo||0)-(a.x.saldo||0));
   const rm=(t,m)=>soma(t.L,l=>l.d.startsWith(m)),ra=t=>soma(t.L,l=>l.d.startsWith(Y));
   const fim=(t,m)=>t.L.filter(l=>l.d.slice(0,7)<=m).pop()?.v||0,tem=m=>T.some(t=>t.L.some(l=>l.d.startsWith(m)));
   const ms=mes.filter(tem),R=ms.map(m=>r2(T.reduce((a,t)=>a+rm(t,m),0))),S_=ms.map(m=>r2(T.reduce((a,t)=>a+fim(t,m),0)));
@@ -956,20 +960,25 @@ function vInv(){
   const pts=[...new Set(T.flatMap(t=>t.L.map(l=>l.d.slice(0,7))))].sort().map(m=>[m,r2(T.reduce((a,t)=>a+fim(t,m),0))]);
   lines=[{id:'svgInv',pts,col:'var(--em)'}];
   const cab=m=>MS[+m.slice(5)-1].toUpperCase();
+  // % do mês: rendimento sobre o saldo anterior mais o que foi aplicado no mês. No ano, os meses compostos.
+  const bs=(t,m)=>r2(fim(t,addM(m,-1))+Math.max(0,t.L.filter(l=>l.d.startsWith(m)).reduce((a,l)=>a+l.m,0)));
+  const bT=ms.map((m,i)=>r2(T.reduce((a,t)=>a+fim(t,addM(m,-1)),0)+Math.max(0,M[i])));
+  const comp=a=>(a.reduce((x,[v,b])=>b>0?x*(1+v/b):x,1)-1)*100,pa=a=>{const p=comp(a);return p?nf2.format(p)+'%':''};
+  const cel=(v,p)=>v?`${fv(v)}<small>${p}</small>`:'';
   return `<section class="hero xhero"><div class="xtop"><div class="mnav"><h2>Investimentos</h2></div>
    <div class="xtot"><div><span>Investido hoje</span><b>${brl(tot)}</b></div><div><span>Rendeu em ${Y}</span><b class="${cR(ano)}">${brl(ano)}</b></div>${ms.length?`<div><span>Média por mês</span><b>${brl(ano/ms.length)}</b></div>`:''}<div><span>Última atualização</span><b>${fd(ult)||'-'}</b></div></div></div></section>
    <div class="blocks" style="padding-bottom:0"><button class="btn" id="invAtu" ${viva.length?'':'disabled'}>Atualizar saldos</button><button class="chip" id="newInv">+ Investimento</button></div>
-   <div class="blocks"><section class="blk"><table class="xl sum"><caption>QUANTO TENHO <span class="hint cu">% = parte do total</span></caption><thead><tr><th>INVESTIMENTO</th><th class="cu">TAXA</th><th>SALDO</th><th class="cu">%</th><th>RENDEU EM ${Y}</th><th></th></tr></thead><tbody>
+   <div class="blocks"><section class="blk"><table class="xl sum rend"><caption><b>RENDIMENTO MENSAL DE CADA INVESTIMENTO EM ${Y}</b> <span class="hint cu">sem contar aportes e resgates</span></caption>
+   ${ms.length?`<thead><tr><th>INVESTIMENTO</th>${ms.map(m=>`<th>${cab(m)}</th>`).join('')}<th>TOTAL</th></tr></thead><tbody>
+   ${doAno.map(t=>`<tr><th class="lh">${esc(t.x.nome)}</th>${ms.map(m=>{const v=rm(t,m);return`<td class="${v<0?'neg':''}">${cel(v,pct(v,bs(t,m)))}</td>`}).join('')}<td class="${cR(ra(t))}"><b>${cel(ra(t),pa(ms.map(m=>[rm(t,m),bs(t,m)])))}</b></td></tr>`).join('')}
+   <tr class="tot"><td>TOTAL</td>${R.map((v,i)=>`<td class="${cR(v)}">${cel(v,pct(v,bT[i]))}</td>`).join('')}<td class="${cR(ano)}">${cel(ano,pa(R.map((v,i)=>[v,bT[i]])))}</td></tr>
+   <tr class="tot"><td>APORTE / RESGATE</td>${M.map(v=>`<td class="${v<0?'neg':''}">${fv(v)}</td>`).join('')}<td>${fv(r2(M.reduce((a,v)=>a+v,0)))}</td></tr>
+   <tr class="tot sd"><td>SALDO</td>${S_.map(v=>`<td>${fv(v)}</td>`).join('')}<td></td></tr></tbody>`:`<tbody><tr><td style="padding:14px">Nenhum saldo anotado em ${Y}.</td></tr></tbody>`}</table></section>
+   <section class="blk"><table class="xl sum"><caption>QUANTO TENHO <span class="hint cu">% = parte do total</span></caption><thead><tr><th>INVESTIMENTO</th><th class="cu">TAXA</th><th>SALDO</th><th class="cu">%</th><th>RENDEU EM ${Y}</th><th></th></tr></thead><tbody>
    ${show.map(({x,L})=>`<tr><th class="lh">${esc(x.nome)}</th><td class="cu" style="text-align:start">${esc(x.taxa||'')}</td><td><b>${fv(x.saldo)||'0,00'}</b></td><td class="cu">${pct(x.saldo,tot)}</td><td class="${cR(ra({L}))}">${fv(ra({L}))}</td><td><button class="ed" data-inv="${esc(x.id)}" aria-label="Editar ${esc(x.nome)}" title="Editar e ver o histórico">⋯</button></td></tr>`).join('')}
    ${mort.length?`<tr><td style="text-align:start"><button class="chip mini" id="invZ">${invZero?'Esconder':'Mostrar'} ${mort.length} sem saldo</button></td><td class="cu"></td><td></td><td class="cu"></td><td>${invZero?'':fv(r2(mort.reduce((a,t)=>a+ra(t),0)))}</td><td></td></tr>`:''}
    <tr class="tot"><td>TOTAL</td><td class="cu"></td><td>${fv(tot)}</td><td class="cu"></td><td class="${cR(ano)}">${fv(ano)}</td><td></td></tr></tbody></table></section>
-   <section class="blk"><table class="xl sum"><caption>QUANTO RENDEU EM ${Y} <span class="hint">sem contar aportes e resgates</span></caption>
-   ${ms.length?`<thead><tr><th>INVESTIMENTO</th>${ms.map(m=>`<th>${cab(m)}</th>`).join('')}<th>TOTAL</th></tr></thead><tbody>
-   ${doAno.map(t=>`<tr><th class="lh">${esc(t.x.nome)}</th>${ms.map(m=>{const v=rm(t,m);return`<td class="${v<0?'neg':''}">${fv(v)}</td>`}).join('')}<td class="${cR(ra(t))}"><b>${fv(ra(t))}</b></td></tr>`).join('')}
-   <tr class="tot"><td>RENDEU</td>${R.map(v=>`<td class="${cR(v)}">${fv(v)}</td>`).join('')}<td class="${cR(ano)}">${fv(ano)}</td></tr>
-   <tr class="tot"><td>RENDEU %</td>${R.map((v,i)=>`<td>${pct(v,r2(S_[i]-v))}</td>`).join('')}<td></td></tr>
-   <tr class="tot"><td>APORTE / RESGATE</td>${M.map(v=>`<td class="${v<0?'neg':''}">${fv(v)}</td>`).join('')}<td>${fv(r2(M.reduce((a,v)=>a+v,0)))}</td></tr>
-   <tr class="tot sd"><td>SALDO</td>${S_.map(v=>`<td>${fv(v)}</td>`).join('')}<td></td></tr></tbody>`:`<tbody><tr><td style="padding:14px">Nenhum saldo anotado em ${Y}.</td></tr></tbody>`}</table></section></div>
+</div>
    <div class="wrap"><h2>Evolução do total investido</h2><svg class="line" id="svgInv"></svg></div>`;
 }
 
