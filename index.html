@@ -216,6 +216,7 @@ tr.sec .chip{margin-inline-start:8px}
  <label>Nome<input id="xNome" required></label>
  <div class="two"><label>Valor previsto (padrão)<input id="xValor" inputmode="decimal"></label><label>Pagamento<input id="xForma" placeholder="ex.: boleto 20"></label></div>
  <label>Palavras para reconhecer o pagamento<input id="xChaves" placeholder="ex.: sanepar, agua"></label><p class="hint" style="margin:-6px 0 0">Separe por vírgula. Em branco, usa o nome da conta.</p>
+ <label>Não contar quando tiver<input id="xNao" placeholder="ex.: estacao academia"></label>
  <label class="ck"><input type="checkbox" id="xAtivo" checked> Ativa</label>
  <div class="acts"><button type="button" class="btn r" id="xDel">Excluir</button><button type="button" class="btn g" id="xCancel">Cancelar</button><button class="btn">Salvar</button></div>
 </form></dialog>
@@ -739,7 +740,8 @@ function fixaStatus(ym){
   const F=(D.fixas?.lista||[]).filter(f=>f.ativo),man=D.fixas?.pagos?.[ym]||{},used=new Set(),st={},L=learned();
   const ant=new Set((D.antecip?.lista||[]).map(a=>a.id));
   const l=items(ym).filter(it=>it.t!=='e'&&it.v>0&&!ant.has(it.id)).map(it=>[it,norm(it.o)]);
-  const vale=(f,it)=>!f.fora||(it.cat!==f.fora&&!it.deb);
+  const nao=f=>String(f.nao||'').split(/[,;]/).map(norm).filter(Boolean);
+  const vale=(f,it)=>(!f.fora||(it.cat!==f.fora&&!it.deb))&&!nao(f).some(k=>hasWord(norm(it.o),k));
   for(const f of F)if(man[f.id])st[f.id]={manual:1};
   // contas com "soma": podem ter vários pagamentos no mês; o que já conta numa estimativa (SUB) fica de fora
   const orcS=new Set((D.fixas?.orcamento||[]).map(o=>o.sub));
@@ -1070,10 +1072,10 @@ $('frmA').addEventListener('focusout',e=>{if(e.target.matches('.ax input,#aDesc'
 
 // fixas
 let FX=null;
-function openFixa(f){FX=f;$('xTitle').textContent=f?'Editar conta fixa':'Nova conta fixa';$('xNome').value=f?.nome||'';$('xValor').value=f?String(f.valor).replace('.',','):'';$('xForma').value=f?.forma||'';$('xChaves').value=f?.chaves||'';$('xAtivo').checked=f?f.ativo:true;$('xDel').hidden=!f;$('dlgFixa').showModal()}
+function openFixa(f){FX=f;$('xTitle').textContent=f?'Editar conta fixa':'Nova conta fixa';$('xNome').value=f?.nome||'';$('xValor').value=f?String(f.valor).replace('.',','):'';$('xForma').value=f?.forma||'';$('xChaves').value=f?.chaves||'';$('xNao').value=f?.nao||'';$('xAtivo').checked=f?f.ativo:true;$('xDel').hidden=!f;$('dlgFixa').showModal()}
 $('xCancel').onclick=()=>$('dlgFixa').close();
 $('frmF').addEventListener('submit',async e=>{e.preventDefault();const doc=structuredClone(D.fixas||{lista:[],orcamento:[]});
-  const val={nome:$('xNome').value.trim(),valor:parseV($('xValor').value||'0')||0,forma:$('xForma').value.trim(),chaves:$('xChaves').value.trim(),ativo:$('xAtivo').checked};
+  const val={nome:$('xNome').value.trim(),valor:parseV($('xValor').value||'0')||0,forma:$('xForma').value.trim(),chaves:$('xChaves').value.trim(),nao:$('xNao').value.trim(),ativo:$('xAtivo').checked};
   if(FX){const x=doc.lista.find(y=>y.id===FX.id);Object.assign(x,val)}else doc.lista.push({id:'f'+Date.now().toString(36),parc:'',hist:{},...val});
   $('dlgFixa').close();D.fixas=doc;render();await save('fixas',doc)});
 $('xDel').onclick=async()=>{const doc=structuredClone(D.fixas);doc.lista=doc.lista.filter(y=>y.id!==FX.id);$('dlgFixa').close();D.fixas=doc;render();await save('fixas',doc)};
