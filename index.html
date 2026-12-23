@@ -25,8 +25,8 @@ nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:#f3f3f3;bor
 nav.tabs button{flex:none;border:0;border-right:1px solid #d6d6d6;background:none;padding:0 14px;min-height:44px;font-size:14px;color:#333;white-space:nowrap}
 nav.tabs button:hover{background:#e6e6e6}
 nav.tabs button.on{background:#fff;color:#217346;font-weight:700;box-shadow:inset 0 -3px 0 #217346}
-nav.tabs .yr{display:flex;align-items:center;padding:0 6px;font-weight:700;border-right:1px solid #d6d6d6}
-nav.tabs button.ar{padding:0 10px;color:#217346;font-weight:700}
+nav.tabs .yr{display:flex;flex:none;align-items:center;padding:0 6px;font-weight:700;border-right:1px solid #d6d6d6}
+nav.tabs button.ar{flex:none;padding:0 10px;color:#217346;font-weight:700}
 nav.tabs .gap{flex:none;width:14px;border-right:1px solid #d6d6d6;background:#e9e9e9}
 .hero{background:#f7f7f7;color:var(--ink);border-bottom:1px solid #d4d4d4}
 .hero .wrap{padding-block:18px 22px}
@@ -127,7 +127,7 @@ td.y{background:#ffff00}
 td.deb .cell{color:#b0124a;font-weight:700}
 tr.new td{background:#f3f9ef}tr.new .cell::placeholder{color:#8aa892;font-style:italic}
 tr.tot td{font-weight:700;padding:2px 6px;background:#f2f2f2;font-variant-numeric:tabular-nums}
-td.di{position:relative}table.xl td.di .cell{padding-inline-end:31px}.wd{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:24px;text-align:start;font-size:11px;color:#777}.wd.fs{color:#b0124a;font-weight:700}tr.tot td:first-child{text-align:start}tr.sd td{background:#e2efda;font-size:15px;padding-block:6px}
+td.di{position:relative}table.xl td.di .cell{padding-inline-end:31px}.wd{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:24px;text-align:start;font-size:11px;color:#777}.wd.fs{color:#b0124a;font-weight:700}.ar.ya::before,.ar.yp::after{content:'';display:inline-block;width:2px;height:9px;background:currentColor;vertical-align:-1px}tr.tot td:first-child{text-align:start}tr.sd td{background:#e2efda;font-size:15px;padding-block:6px}
 td.neg{color:#c00000}span.neg{color:#c00000;font-weight:700}td.pos{color:#00803c}
 .ok{color:#00803c;font-weight:700}
 .chip.mini{min-height:24px;padding:0 8px;font-size:12px}
@@ -419,7 +419,7 @@ function buildSuggest(){
 // ---------- views ----------
 function renderTabs(){
   const y=view==='anos'?yearSel:+cur.slice(0,4);
-  let h=`<button class="ar" data-ty="-1" aria-label="Ano anterior">◂</button><span class="yr">${y}</span><button class="ar" data-ty="1" aria-label="Próximo ano">▸</button>`;
+  let h=`<button class="ar ya" data-ty="-1" aria-label="Ano anterior" title="Ano anterior">◂</button>${view==='mes'?'<button class="ar" data-tn="-1" aria-label="Mês anterior" title="Mês anterior">◂</button>':''}<span class="yr">${y}</span>${view==='mes'?'<button class="ar" data-tn="1" aria-label="Próximo mês" title="Próximo mês">▸</button>':''}<button class="ar yp" data-ty="1" aria-label="Próximo ano" title="Próximo ano">▸</button>`;
   h+=MES.map((m,i)=>{const ym=y+'-'+pad(i+1);return`<button data-tm="${ym}" class="${view==='mes'&&cur===ym?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`}).join('');
   h+=`<span class="gap"></span>`+[['anos','Final'],['patrimonio','Patrimônio'],['busca','Busca']].map(([v,n])=>`<button data-tv="${v}" class="${view===v?'on':''}">${n}</button>`).join('');
   const T=$('tabs'),sl=T.scrollLeft;T.innerHTML=h;T.scrollLeft=sl;
@@ -1158,6 +1158,7 @@ $('main').addEventListener('focusout',e=>{const t=e.target;if(!t.classList?.cont
 });
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.tm){cur=b.dataset.tm;if(view!=='mes')location.hash='mes';else{render();scrollTo(0,0)}}
+  else if(b.dataset.tn){cur=addM(cur,+b.dataset.tn);catSel=null;render();scrollTo(0,0)}
   else if(b.dataset.ty){const n=+b.dataset.ty;if(view==='anos'){yearSel+=n}else cur=addM(cur,12*n);render()}
   else if(b.dataset.tv){if(b.dataset.tv==='anos')yearSel=+cur.slice(0,4);if(location.hash==='#'+b.dataset.tv)render();else location.hash=b.dataset.tv}
 });
