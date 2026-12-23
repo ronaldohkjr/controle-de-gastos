@@ -146,6 +146,16 @@ table.xl:not(.sum) th{font-size:11px;padding:3px 2px}
 table.xl:not(.sum) .cell{padding:1px 4px}
 td.cn .cell{color:#999}td.co .cell{color:#000;font-weight:700;background:#fde9d9}
 .xtot b{white-space:nowrap}
+/* antecipar parcelas */
+#dlgAnt{width:min(720px,calc(100vw - 20px))}
+.al{display:grid;gap:0;border:1px solid var(--line);border-radius:8px;max-height:46dvh;overflow:auto}
+.ai{border-bottom:1px solid var(--line);padding:4px 12px}.ai:last-child{border:0}.ai.on{background:#f3f9ef;color:#000}
+.ah{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600;cursor:pointer}.ah input{width:22px;height:22px;min-height:0;flex:none}
+.ah span{flex:1;min-width:0;overflow-wrap:anywhere}.ah small{display:block;font-weight:500;color:var(--mut)}.ah b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ax{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 0 10px 32px}.ax label,.at label{font-size:13px}.ax input,.at input{text-align:end;min-height:40px;padding:6px 8px;background:#fff;color:#000}
+.ax[hidden]{display:none}
+.at{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;background:var(--card);border-radius:8px;padding:10px 12px}.at div{font-size:13px;font-weight:700}.at b{display:block;font-size:19px;min-height:40px;align-content:center}
+@media(max-width:600px){.ax{padding-inline-start:0}.at b{font-size:16px}}
 /* partes do mês */
 .part{display:flex;gap:4px;padding:10px 16px 0;border-bottom:2px solid #217346;background:#fafafa;position:sticky;top:0;z-index:4}
 .part button{border:1px solid #cfcfcf;border-bottom:0;background:#eee;border-radius:8px 8px 0 0;min-height:44px;padding:0 22px;font-weight:700;font-size:16px;color:#444}
@@ -189,6 +199,16 @@ tr.sec .chip{margin-inline-start:8px}
 <dialog id="dlgDel"><form method="dialog" style="padding:18px;display:grid;gap:12px">
  <h3>Excluir parcelas?</h3><p style="margin:0">Este lançamento faz parte de uma compra parcelada.</p>
  <div class="acts"><button class="btn g" value="cancel">Cancelar</button><button class="btn g" value="one">Só esta</button><button class="btn" value="all" style="background:var(--red)">Todas</button></div>
+</form></dialog>
+
+<dialog id="dlgAnt"><form id="frmA" method="dialog">
+ <h3>Antecipar parcelas</h3>
+ <p class="hint" style="margin:0">Marque as compras e diga quanto o banco cobrou ou quanto deu de desconto. O valor entra na fatura de <b id="aMes"></b>.</p>
+ <div class="acts" style="justify-content:flex-start"><button type="button" class="chip" data-am="todas">Marcar todas</button><button type="button" class="chip" data-am="minhas">Só as minhas</button><button type="button" class="chip" data-am="nada">Limpar</button></div>
+ <div class="al" id="aLista"></div>
+ <div class="at"><div>Soma das parcelas<b id="aBruto"></b></div><label>Desconto total<input id="aDesc" inputmode="decimal" placeholder="0,00"></label><div>Entra na fatura<b id="aPago"></b></div></div>
+ <p class="hint" id="aMsg" role="status" style="margin:0"></p>
+ <div class="acts"><button type="button" class="btn g" id="aCancel">Cancelar</button><button class="btn" id="aOk">Antecipar</button></div>
 </form></dialog>
 
 <dialog id="dlgFixa"><form id="frmF" method="dialog">
@@ -388,7 +408,7 @@ async function boot(){
 let sug=new Map();
 function buildSuggest(){
   sug=new Map();
-  Object.keys(D).filter(x=>x[0]==='m').sort().forEach(id=>{for(const it of D[id].itens||[]){const key=it.o.toLowerCase().trim();if(key)sug.set(key,{cat:it.cat||'',sub:it.sub||'',c:it.c,t:it.t,deb:it.deb})}});
+  Object.keys(D).filter(x=>x[0]==='m').sort().forEach(id=>{for(const it of D[id].itens||[]){const key=it.o.toLowerCase().trim();if(key&&!key.includes('(antecipou '))sug.set(key,{cat:it.cat||'',sub:it.sub||'',c:it.c,t:it.t,deb:it.deb})}});
   $('dlDesc').innerHTML=[...sug.keys()].slice(-600).map(s=>'<option value="'+esc(s)+'">').join('');
   $('dlCards').innerHTML=cardList().map(x=>'<option value="'+esc(x)+'">').join('');
   $('dlCat').innerHTML=cfg().cats.map(c=>'<option value="'+esc(c.k)+'">'+esc(c.n)+'</option>').join('')+REC().map(([k,l])=>'<option value="'+esc(k)+'">'+esc(l)+' (recebido)</option>').join('');
@@ -504,13 +524,87 @@ function vMes(){
   if(vazio) return h+`<div class="status"><p>O banco ainda não tem nenhum lançamento.</p><a class="btn" href="#conta" style="display:inline-flex;align-items:center;text-decoration:none">Importar backup</a></div>`;
   const pend=pendentes(cur);
   h+=`<div class="part" role="group" aria-label="Partes do mês">${[['resumo','Resumo',''],['lanc','Lançamentos',''],['contas','Contas',pend.length||'']].map(([k,n,q])=>`<button data-part="${k}" class="${part===k?'on':''}" aria-pressed="${part===k}">${n}${q?`<small title="contas a pagar">${q}</small>`:''}</button>`).join('')}</div>`;
+  const trz=cur>=ymOf(today)?parcelasFaltando(cur):[];
   if(part==='contas')return h+fixasTable();
-  if(part==='resumo')return h+`<div class="blocks">`+painel(pend,saldo,aberto)+resumo(l,t,bl)+`</div>`+(dg!=null?`<p class="hint wrap" style="max-width:none">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto na conta em relação ao mês anterior.</p>`:'');
-  h+=`<div class="xact" style="padding:10px 16px 0;justify-content:flex-end">${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div>`;
+  if(part==='resumo')return h+`<div class="blocks">`+painel(pend,saldo,aberto)+antResumo()+resumo(l,t,bl)+`</div>`+(dg!=null?`<p class="hint wrap" style="max-width:none">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto na conta em relação ao mês anterior.</p>`:'');
+  h+=`<div class="xact" style="padding:10px 16px 0;justify-content:flex-end">${trz.length?`<button class="chip" id="trazer" style="background:#217346;color:#fff;border-color:#217346">Trazer ${trz.length} parcela${trz.length>1?'s':''} de ${MES[+addM(cur,-1).slice(5)-1]}</button>`:''}<button class="chip" id="antec">Antecipar parcelas</button>${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div>`;
   h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
   for(const b of bl){let x=b==='c|*'?blkC(l.filter(it=>it.t==='c')):blkA(b.slice(2),l.filter(it=>it.t!=='c'&&it.c===b.slice(2)));
     if(extraBlk.has(b))x=x.replace('</caption>',` <button class="ed hideblk" data-hb="${esc(b)}" title="Ocultar esta conta" aria-label="Ocultar esta conta">✕ ocultar</button></caption>`);h+=x}
   return h+`</div>`;
+}
+// ---------- parcelas: trazer do mês anterior e antecipar ----------
+// D.antecip.lista: {id (lançamento criado), ym, g (compra), o, de, ate, bruto, removidas:[[ym,item]]}
+const parc=it=>{const m=it.t==='c'&&it.v>0&&String(it.p||'').match(/^(\d+)\|(\d+)$/);return m?{k:+m[1],n:+m[2]}:null};
+const antAtivas=()=>(D.antecip?.lista||[]).filter(a=>items(a.ym).some(x=>x.id===a.id));
+const coberta=(it,k)=>!!it.g&&antAtivas().some(a=>a.g===it.g&&k>=a.de&&k<=a.ate);
+const mesma=(a,x)=>x.t==='c'&&x.c===a.c&&((a.g&&x.g===a.g)||norm(x.o)===norm(a.o));
+function parcelasFaltando(ym){
+  const pool=items(ym).filter(parc),want=[];
+  for(const s of items(addM(ym,-1))){const P=parc(s);if(P&&P.k<P.n&&!coberta(s,P.k+1))want.push({s,p:(P.k+1)+'|'+P.n})}
+  const tira=(w,f)=>{const i=pool.findIndex(x=>x.p===w.p&&f(w.s,x));if(i<0)return false;pool.splice(i,1);return true};
+  const resto=want.filter(w=>!tira(w,mesma));
+  return resto.filter(w=>!tira(w,(s,x)=>x.c===s.c&&x.d===s.d&&Math.abs(x.v-s.v)<=0.1)); // mesma compra com outro nome
+}
+async function trazerParcelas(){
+  const pairs=[],ant=addM(cur,-1);let ord=1;
+  for(const{s,p}of parcelasFaltando(cur)){const g=s.g||'p'+s.id;if(!s.g)pairs.push([ant,{...s,g}]);
+    const it={...s,id:newId(),g,p,ordem:ord++};if(it.sub)it.sub=it.sub.replace(/2$/,'1');pairs.push([cur,it])}
+  if(!pairs.length)return;
+  try{await saveItems(pairs);toast((ord-1)+' parcelas trazidas')}catch(_){}
+}
+let AN=[];
+function antCandidatas(ym){
+  return items(ym).map(s=>{const P=parc(s);if(!P)return null;let ult=P.n;while(ult>P.k&&coberta(s,ult))ult--;if(ult<=P.k)return null;
+    const fut=[];for(let k=P.k+1;k<=ult;k++){const m=addM(ym,k-P.k),x=items(m).find(x=>x.p===k+'|'+P.n&&mesma(s,x));fut.push({k,m,x,v:x?x.v:s.v})}
+    return{s,P,ult,fut,on:false,qt:fut.length,desc:0}}).filter(Boolean);
+}
+const r2=v=>Math.round(v*100)/100;
+const antBruto=a=>r2(a.fut.slice(a.fut.length-a.qt).reduce((t,f)=>t+f.v,0));
+function openAnt(){
+  AN=antCandidatas(cur);$('aMes').textContent=ymLabel(cur);$('aMsg').textContent='';
+  $('aLista').innerHTML=AN.length?AN.map((a,i)=>`<div class="ai" data-i="${i}"><label class="ah"><input type="checkbox" data-af="on"><span>${esc(a.s.o)}<small>${a.P.k} de ${a.P.n} · faltam ${a.fut.length} × ${fv(a.s.v)}${a.s.c!==CARD0?' · '+esc(a.s.c):''}${a.s.deb?' · '+esc(p2()):''}</small></span><b data-ao="bruto"></b></label>
+    <div class="ax" hidden><label>Quantas parcelas<input type="number" min="1" max="${a.fut.length}" data-af="qt" value="${a.qt}"></label><label>Banco cobrou<input inputmode="decimal" data-af="pago"></label><label>Desconto<input inputmode="decimal" data-af="desc" placeholder="0,00"></label></div></div>`).join(''):'<p class="status" style="margin:0">Nenhuma compra deste mês tem parcelas a vencer.</p>';
+  antPinta();$('dlgAnt').showModal();
+}
+function antPinta(skip){
+  let B=0,Ds=0,n=0;
+  AN.forEach((a,i)=>{const e=$('aLista').querySelector(`[data-i="${i}"]`),b=antBruto(a),q=s=>e.querySelector(s),pt=(f,v)=>{const x=q(`[data-af="${f}"]`);if(x!==skip)x.value=v};
+    e.classList.toggle('on',a.on);q('.ax').hidden=!a.on;q('[data-af="on"]').checked=a.on;q('[data-ao]').textContent=fv(b);pt('qt',a.qt);pt('pago',fv(r2(b-a.desc)));pt('desc',fv(a.desc));
+    if(a.on){n++;B+=b;Ds+=a.desc}});
+  $('aBruto').textContent=brl(B);$('aPago').textContent=brl(r2(B-Ds));if($('aDesc')!==skip)$('aDesc').value=fv(r2(Ds));$('aDesc').disabled=!n;
+  $('aOk').disabled=!n;$('aOk').textContent=n?`Antecipar ${n} compra${n>1?'s':''}`:'Antecipar';
+}
+async function antConfirma(){
+  const sel=AN.filter(a=>a.on),ruim=sel.find(a=>!(a.desc>=0&&a.desc<antBruto(a)));
+  if(!sel.length)return;
+  if(ruim){$('aMsg').textContent=`Confira “${ruim.s.o}”: o valor cobrado precisa ser maior que zero e no máximo ${brl(antBruto(ruim))}.`;return}
+  $('dlgAnt').close();
+  const ym=cur,pairs=[],regs=[],apagar=[];let ord=Math.floor(Date.now()/1000);
+  for(const a of sel){const g=a.s.g||'p'+a.s.id,vai=a.fut.slice(a.fut.length-a.qt),fica=a.fut.slice(0,a.fut.length-a.qt),de=vai[0].k,ate=a.ult,b=antBruto(a);
+    const it={id:newId(),c:a.s.c,o:`${a.s.o} (antecipou ${de===ate?de:de+' a '+ate})`,v:r2(b-a.desc),t:'c',ordem:ord++};
+    if(ym===ymOf(today))it.d=today.getDate();if(a.s.cat)it.cat=a.s.cat;if(a.s.deb)it.deb=1;
+    pairs.push([ym,it]);if(!a.s.g)pairs.push([ym,{...a.s,g}]);fica.forEach(f=>{if(f.x&&f.x.g!==g)pairs.push([f.m,{...f.x,g}])});
+    const rem=vai.filter(f=>f.x).map(f=>[f.m,{...f.x}]);rem.forEach(x=>apagar.push(x[1].id));
+    regs.push({id:it.id,ym,g,o:a.s.o,de,ate,bruto:b,removidas:rem})}
+  const antes=D.antecip;
+  try{await saveItems(pairs);D.antecip={...(antes||{}),lista:[...(antes?.lista||[]),...regs]};
+    try{await save('antecip',D.antecip)}catch(e){D.antecip=antes;await delItems(regs.map(x=>x.id));throw e}
+    if(apagar.length)await delItems(apagar);
+    render();const ec=sel.reduce((t,a)=>t+a.desc,0);toast(ec>0?'Antecipado: economia de '+brl(ec):'Parcelas antecipadas')}catch(_){}
+}
+async function antDesfaz(id){
+  const a=(D.antecip?.lista||[]).find(x=>x.id===id);if(!a)return;
+  try{if(a.removidas?.length)await saveItems(a.removidas);await delItems([id]);
+    D.antecip={...D.antecip,lista:D.antecip.lista.filter(x=>x.id!==id)};await save('antecip',D.antecip);render();toast('Antecipação desfeita')}catch(_){}
+}
+const antEcon=a=>{const it=items(a.ym).find(x=>x.id===a.id);return it?r2(a.bruto-it.v):0};
+function antResumo(){
+  const y=cur.slice(0,4),ano=antAtivas().filter(a=>a.ym.slice(0,4)===y),L=ano.filter(a=>a.ym===cur);if(!ano.length)return'';
+  return `<section class="blk"><table class="xl sum"><caption>PARCELAS ANTECIPADAS</caption><thead><tr><th></th><th>PARCELAS</th><th>PAGO</th><th>ECONOMIA</th><th></th></tr></thead><tbody>
+   ${L.map(a=>`<tr><th class="lh">${esc(a.o.toUpperCase())}</th><td>${a.de===a.ate?a.de:a.de+' a '+a.ate}</td><td>${fv(r2(a.bruto-antEcon(a)))}</td><td class="pos">${fv(antEcon(a))}</td><td><button class="chip mini" data-ax="${esc(a.id)}">desfazer</button></td></tr>`).join('')}
+   <tr class="tot"><td colspan="3">ECONOMIA NO MÊS</td><td class="pos">${fv(L.reduce((t,a)=>t+antEcon(a),0))||'0,00'}</td><td></td></tr>
+   <tr class="tot"><td colspan="3">ECONOMIA EM ${y}</td><td class="pos">${fv(ano.reduce((t,a)=>t+antEcon(a),0))||'0,00'}</td><td></td></tr></tbody></table></section>`;
 }
 // contas ativas com valor previsto e ainda sem pagamento, na ordem do vencimento
 const diaVenc=f=>{const m=String(f.forma||'').match(/\b(\d{1,2})\b/);return m?+m[1]:99};
@@ -586,7 +680,8 @@ function learned(){
 // Cada lançamento paga no máximo uma conta; marcação manual tem prioridade.
 function fixaStatus(ym){
   const F=(D.fixas?.lista||[]).filter(f=>f.ativo),man=D.fixas?.pagos?.[ym]||{},used=new Set(),st={},L=learned();
-  const l=items(ym).filter(it=>it.t!=='e'&&it.v>0).map(it=>[it,norm(it.o)]);
+  const ant=new Set((D.antecip?.lista||[]).map(a=>a.id));
+  const l=items(ym).filter(it=>it.t!=='e'&&it.v>0&&!ant.has(it.id)).map(it=>[it,norm(it.o)]);
   const vale=(f,it)=>!f.fora||(it.cat!==f.fora&&!it.deb);
   for(const f of F)if(man[f.id])st[f.id]={manual:1};
   // contas com "soma": podem ter vários pagamentos no mês; o que já conta numa estimativa (SUB) fica de fora
@@ -875,6 +970,7 @@ $('frm').addEventListener('submit',async e=>{
 $('fDel').onclick=async()=>{
   const{ym,i}=F.edit;const it=items(ym)[i];
   let mode='one';
+  if(antAtivas().some(a=>a.id===it.id)){$('dlg').close();return antDesfaz(it.id)}
   if(it.g){$('dlg').close();$('dlgDel').showModal();mode=await new Promise(r=>$('dlgDel').addEventListener('close',()=>r($('dlgDel').returnValue),{once:true}));if(mode==='cancel'||!mode)return}
   $('dlg').close();
   try{
@@ -883,6 +979,22 @@ $('fDel').onclick=async()=>{
     toast('Excluído');
   }catch(_){}
 };
+
+// antecipar parcelas
+$('aCancel').onclick=()=>$('dlgAnt').close();
+$('frmA').addEventListener('submit',e=>{e.preventDefault();antConfirma()});
+$('frmA').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();e.target.blur()}});
+$('frmA').addEventListener('click',e=>{const m=e.target.dataset?.am;if(!m)return;AN.forEach(a=>a.on=m==='todas'||(m==='minhas'&&!a.s.deb));antPinta()});
+$('frmA').addEventListener('input',e=>{const t=e.target;$('aMsg').textContent='';
+  if(t.id==='aDesc'){const S=AN.filter(a=>a.on),B=S.reduce((x,a)=>x+antBruto(a),0),T=parseV(t.value)||0;let r=T;
+    S.forEach((a,i)=>{a.desc=i===S.length-1?r2(r):r2(T*antBruto(a)/B);r-=a.desc});return antPinta(t)}
+  const f=t.dataset.af,a=AN[t.closest('.ai')?.dataset.i];if(!a)return;
+  if(f==='on')a.on=t.checked;
+  else if(f==='qt'){a.qt=Math.min(Math.max(1,parseInt(t.value,10)||1),a.fut.length);a.desc=0}
+  else if(f==='pago')a.desc=t.value.trim()?r2(antBruto(a)-(parseV(t.value)||0)):0;
+  else if(f==='desc')a.desc=parseV(t.value)||0;
+  antPinta(t)});
+$('frmA').addEventListener('focusout',e=>{if(e.target.matches('.ax input,#aDesc'))antPinta()});
 
 // fixas
 let FX=null;
@@ -928,6 +1040,9 @@ $('main').addEventListener('click',async e=>{
   else if(b.dataset.fu){marcaFixa(b.dataset.fu,false)}
   else if(b.dataset.inv){openInv(D.invest.lista.find(x=>x.id===b.dataset.inv))}
   else if(b.id==='newFixa')openFixa(null);
+  else if(b.id==='antec')openAnt();
+  else if(b.id==='trazer'){b.disabled=true;trazerParcelas()}
+  else if(b.dataset.ax){b.disabled=true;antDesfaz(b.dataset.ax)}
   else if(b.dataset.part){part=b.dataset.part;render();scrollTo(0,0)}
   else if(b.dataset.tg){if(b.dataset.tg==='pagas')verPagas=!verPagas;else if(b.dataset.tg==='zero')verZero=!verZero;else hist12=!hist12;render()}
   else if(b.dataset.hb){extraBlk.delete(b.dataset.hb);render()}
