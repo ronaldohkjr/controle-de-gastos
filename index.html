@@ -146,6 +146,15 @@ table.xl:not(.sum) th{font-size:11px;padding:3px 2px}
 table.xl:not(.sum) .cell{padding:1px 4px}
 td.cn .cell{color:#999}td.co .cell{color:#000;font-weight:700;background:#fde9d9}
 .xtot b{white-space:nowrap}
+/* partes do mês */
+.part{display:flex;gap:4px;padding:10px 16px 0;border-bottom:2px solid #217346;background:#fafafa;position:sticky;top:0;z-index:4}
+.part button{border:1px solid #cfcfcf;border-bottom:0;background:#eee;border-radius:8px 8px 0 0;min-height:44px;padding:0 22px;font-weight:700;font-size:16px;color:#444}
+.part button.on{background:#217346;border-color:#217346;color:#fff}
+.part small{font-weight:700;font-size:12px;margin-inline-start:6px;padding:1px 7px;border-radius:99px;background:#fff;color:#333}
+.uso{display:block;height:8px;width:120px;background:#e4e4e4;border-radius:4px;overflow:hidden}.uso i{display:block;height:100%;background:#00803c}.uso.f i{background:#c00000}
+table.xl.sum tr.qz td{background:#f2f2f2;font-weight:700}
+tr.sec .chip{margin-inline-start:8px}
+@media(max-width:600px){.part{padding:8px 8px 0}.part button{flex:1;padding:0 4px;font-size:14px}.cu{display:none}table.fx .cp{font-size:0!important;padding:0!important;border-inline:0!important}table.fx caption .hint{display:none}.fx th.lh,.fx tr.tot td:first-child,.fx tr.sec td,.fx caption{white-space:normal!important}.fx th.lh{max-width:112px}.fx .chip.mini{padding:0 6px}table.xl.sum td{padding:2px 5px}table.xl.sum .qz td:first-child{white-space:normal}.xtot{flex-wrap:wrap}.xtot div{flex:1 1 40%!important}}
 @media(max-width:600px){.xtop{padding:8px 10px;gap:8px}.xtop .mnav{width:100%}.xtop .mnav h2{min-width:0;flex:1;font-size:22px}.xtot{width:100%}.xtot div{flex:1;padding:3px 6px}.xtot b{font-size:15px}.xact{margin-left:0}.blocks{padding:10px 8px;gap:12px}}
 </style>
 </head>
@@ -442,6 +451,7 @@ async function importar(file){
 
 const nf2=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fv=v=>v?nf2.format(v):'';
+let part='resumo',verPagas=false,verZero=false,hist12=false;
 let extraBlk=new Set(), focusNext=null, pendingRender=false;
 function blocksFor(ym){
   const c=cfg(), seen=new Set();
@@ -486,16 +496,40 @@ function vMes(){
   const saldo=t.r-t.g, dg=prev?t.g-prev.g:null, c=cfg();
   const bl=blocksFor(cur);
   const others=[...c.contas.map(x=>'a|'+x),'c|*'].filter(x=>!bl.includes(x));
+  const cc=l.filter(it=>it.t==='c'),aberto=cc.reduce((a,it)=>a+it.v,0),compras=cc.reduce((a,it)=>a+Math.max(0,it.v),0),paga=compras>0&&Math.abs(aberto)<0.01;
+  const kpi=(n,v,cor,tip)=>`<div title="${esc(tip)}"><span style="color:${cor}">${n}</span><b style="color:${cor}">${brl(v)}</b></div>`;
   let h=`<div class="xtop"><div class="mnav"><button class="ib" data-m="-1" aria-label="Mês anterior">‹</button><h2>${ymLabel(cur)}</h2><button class="ib" data-m="1" aria-label="Próximo mês">›</button></div>
-   <div class="xtot"><div><span style="color:#c00000">Gasto</span><b style="color:#c00000">${brl(t.g)}</b></div><div><span style="color:#002060">Receita</span><b style="color:#002060">${brl(t.r)}</b></div><div><span style="color:#0070c0">Saldo</span><b style="color:${saldo<0?'#c00000':'#0070c0'}">${brl(saldo)}</b></div></div>
-   ${dg!=null?`<span class="hint">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto vs mês anterior</span>`:''}
-   <div class="xact">${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div></div>`;
+   <div class="xtot">${kpi('Entrou',t.r,'#002060','Recebimentos do mês')}${kpi('Saiu da conta',t.g,'#c00000','Gastos lançados nas contas, sem a fatura em aberto')}${kpi('Saldo',saldo,saldo<0?'#c00000':'#0070c0','Entrou menos saiu da conta')}${compras?kpi(paga?'Cartão (pago)':'Cartão em aberto',paga?compras:aberto,'#7a3e00',paga?'Compras da fatura; o pagamento já está em Saiu da conta':'Fatura que ainda não saiu da conta'):''}</div></div>`;
   const vazio=!Object.keys(D).some(x=>x[0]==='m'&&D[x].itens.length);
   if(vazio) return h+`<div class="status"><p>O banco ainda não tem nenhum lançamento.</p><a class="btn" href="#conta" style="display:inline-flex;align-items:center;text-decoration:none">Importar backup</a></div>`;
-  h+=`<p class="hint wrap" style="max-width:none;margin:10px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
+  const pend=pendentes(cur);
+  h+=`<div class="part" role="group" aria-label="Partes do mês">${[['resumo','Resumo',''],['lanc','Lançamentos',''],['contas','Contas',pend.length||'']].map(([k,n,q])=>`<button data-part="${k}" class="${part===k?'on':''}" aria-pressed="${part===k}">${n}${q?`<small title="contas a pagar">${q}</small>`:''}</button>`).join('')}</div>`;
+  if(part==='contas')return h+fixasTable();
+  if(part==='resumo')return h+`<div class="blocks">`+painel(pend,saldo,aberto)+resumo(l,t,bl)+`</div>`+(dg!=null?`<p class="hint wrap" style="max-width:none">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto na conta em relação ao mês anterior.</p>`:'');
+  h+=`<div class="xact" style="padding:10px 16px 0;justify-content:flex-end">${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div>`;
+  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
   for(const b of bl){let x=b==='c|*'?blkC(l.filter(it=>it.t==='c')):blkA(b.slice(2),l.filter(it=>it.t!=='c'&&it.c===b.slice(2)));
     if(extraBlk.has(b))x=x.replace('</caption>',` <button class="ed hideblk" data-hb="${esc(b)}" title="Ocultar esta conta" aria-label="Ocultar esta conta">✕ ocultar</button></caption>`);h+=x}
-  h+=`</div><div class="blocks">`+resumo(l,t,bl)+`</div>`+fixasTable();
+  return h+`</div>`;
+}
+// contas ativas com valor previsto e ainda sem pagamento, na ordem do vencimento
+const diaVenc=f=>{const m=String(f.forma||'').match(/\b(\d{1,2})\b/);return m?+m[1]:99};
+function pendentes(ym){const st=fixaStatus(ym);return(D.fixas?.lista||[]).filter(f=>f.ativo&&!st[f.id]&&prevOf(f,ym)>0).sort((a,b)=>diaVenc(a)-diaVenc(b))}
+function painel(pend,saldo,aberto){
+  const O=D.fixas?.orcamento||[];let h='';
+  const uso=(g,p)=>`<span class="uso ${p&&g-p>=0.01?'f':''}"><i style="width:${p?Math.min(100,g/p*100):0}%"></i></span>`;
+  const dif=(g,p)=>{const d=p-g;return d>=0?`<span class="ok">sobram ${fv(d)||'0,00'}</span>`:`<span class="neg">passou ${fv(-d)}</span>`};
+  const sub=[1,2].map(q=>{const L=O.filter(o=>quinz(o.sub)===q);if(!L.length)return'';
+    const R=L.map(o=>({n:String(o.nome||o.sub).replace(/\s*\(.*/,''),p:orcPrev(o,cur),g:subGasto(o.sub,cur)})),P=R.reduce((a,x)=>a+x.p,0),G=R.reduce((a,x)=>a+x.g,0);
+    return`<tr class="qz"><td style="text-align:start">${q===1?'1ª QUINZENA (1 a 15)':'2ª QUINZENA (15 a 30)'}</td><td>${fv(G)||'0,00'}</td><td>${fv(P)}</td><td class="cu">${uso(G,P)}</td><td>${dif(G,P)}</td></tr>`+
+    R.map(x=>`<tr><th class="lh" style="font-weight:500">${esc(x.n.toUpperCase())}</th><td>${fv(x.g)}</td><td>${fv(x.p)}</td><td class="cu">${uso(x.g,x.p)}</td><td>${dif(x.g,x.p)}</td></tr>`).join('')}).join('');
+  if(sub)h+=`<section class="blk"><table class="xl sum"><caption>ESTOU DENTRO OU FORA?</caption><thead><tr><th></th><th>GASTO</th><th>PREVISTO</th><th class="cu">USO</th><th></th></tr></thead><tbody>${sub}</tbody></table></section>`;
+  const falta=pend.reduce((a,f)=>a+prevOf(f,cur),0),MX=8;
+  h+=`<section class="blk"><table class="xl sum"><caption>FALTA PAGAR <span class="hint" style="font-weight:400">${pend.length?pend.length+' conta(s)':''}</span></caption><thead><tr><th></th><th>PAGAMENTO</th><th>PREVISTO</th></tr></thead><tbody>
+   ${pend.length?pend.slice(0,MX).map(f=>`<tr><th class="lh">${esc(f.nome.toUpperCase())}</th><td style="text-align:start">${esc(f.forma||'')}</td><td>${fv(prevOf(f,cur))}</td></tr>`).join(''):'<tr><td colspan="3" class="ok" style="text-align:start">✓ todas as contas com valor estão pagas</td></tr>'}
+   ${pend.length>MX?`<tr><td colspan="3" class="hint" style="text-align:start">e mais ${pend.length-MX}</td></tr>`:''}
+   <tr class="tot"><td colspan="2">TOTAL A PAGAR</td><td>${fv(falta)||'0,00'}</td></tr>
+   <tr><td colspan="3" style="text-align:start"><button class="chip mini" data-part="contas">Abrir contas</button></td></tr></tbody></table></section>`;
   return h;
 }
 function resumo(l,t,bl){
@@ -519,7 +553,7 @@ function resumo(l,t,bl){
    h+=`<section class="blk"><table class="xl sum"><caption>RECEBIDOS</caption><thead><tr><th></th><th>CAT</th><th>NO MÊS</th><th>MÉDIA 12M</th></tr></thead><tbody>
    ${lines.map(([k,n])=>{const v=sumC(rec,k);return`<tr><th class="lh">${esc(n.toUpperCase())}</th><td>${esc(k)}</td><td class="${v?'y':''}">${fv(v)}</td><td>${fv(med(k))}</td></tr>`}).join('')}
    <tr class="tot"><td>TOTAL</td><td></td><td>${fv(tot)}</td><td>${fv(lines.reduce((a,[k])=>a+med(k),0))}</td></tr>
-   ${sem.length?`<tr><td colspan="4" class="hint" style="text-align:start;white-space:normal">${sem.length} recebimento(s) fora da tabela (${esc(brl(semV))}). Para incluir, coloque no CAT: ${REC().map(([k,n])=>esc(k)+' = '+esc(n)).join(', ')}.</td></tr>`:''}</tbody></table></section>`}
+   ${sem.length?`<tr><td colspan="4" class="hint" style="text-align:start;white-space:normal"><div style="contain:inline-size">${sem.length} recebimento(s) fora da tabela (${esc(brl(semV))}). Para incluir, coloque no CAT: ${REC().map(([k,n])=>esc(k)+' = '+esc(n)).join(', ')}.</div></td></tr>`:''}</tbody></table></section>`}
   const orc=D.fixas?.orcamento||[];
   const cards=Object.keys(t.card);
   if(cards.length)h+=`<section class="blk"><table class="xl sum"><caption>CARTÕES</caption><thead><tr><th></th><th>FECHA</th><th>FATURA</th><th>${esc(p2().toUpperCase())}</th><th>MEU</th></tr></thead><tbody>${cards.map(k=>{const cc=c.cartoes.find(x=>x.n===k);const d=t.deb[k]||0;return`<tr><th class="lh">${esc(k.toUpperCase())}</th><td>${cc?cc.fecha:''}</td><td><b>${fv(t.card[k])}</b></td><td>${fv(d)}</td><td>${fv(t.card[k]-d)}</td></tr>`}).join('')}</tbody></table></section>`;
@@ -553,17 +587,19 @@ function learned(){
 function fixaStatus(ym){
   const F=(D.fixas?.lista||[]).filter(f=>f.ativo),man=D.fixas?.pagos?.[ym]||{},used=new Set(),st={},L=learned();
   const l=items(ym).filter(it=>it.t!=='e'&&it.v>0).map(it=>[it,norm(it.o)]);
+  const vale=(f,it)=>!f.fora||(it.cat!==f.fora&&!it.deb);
   for(const f of F)if(man[f.id])st[f.id]={manual:1};
   // contas com "soma": podem ter vários pagamentos no mês; o que já conta numa estimativa (SUB) fica de fora
   const orcS=new Set((D.fixas?.orcamento||[]).map(o=>o.sub));
-  for(const f of F){if(!f.soma||st[f.id])continue;const ks=fxKeys(f);
-    const hit=l.filter(([it,d])=>!it.deb&&!orcS.has(String(it.sub||'').toUpperCase())&&ks.some(k=>hasWord(d,k))).map(x=>x[0]);
+  const maxK=f=>Math.max(0,...fxKeys(f).map(k=>k.length));
+  for(const f of F.filter(f=>f.soma).sort((a,b)=>maxK(b)-maxK(a))){if(st[f.id])continue;const ks=fxKeys(f);
+    const hit=l.filter(([it,d])=>!used.has(it.id)&&vale(f,it)&&!it.deb&&!orcS.has(String(it.sub||'').toUpperCase())&&ks.some(k=>hasWord(d,k))).map(x=>x[0]);
     if(hit.length){hit.forEach(it=>used.add(it.id));st[f.id]={it:{...hit[0],o:hit.map(it=>it.o).join(' + '),v:hit.reduce((a,it)=>a+it.v,0)}}}}
   const byLen=arr=>arr.sort((a,b)=>Math.max(0,...b[1].map(k=>k.length))-Math.max(0,...a[1].map(k=>k.length)));
   const nameK=byLen(F.map(f=>[f,fxKeys(f)])),learnK=byLen(F.filter(f=>!f.chaves).map(f=>[f,L[f.id]||[]]));
   for(const[list,pass]of[[nameK,(d,k)=>d===k],[nameK,hasWord],[learnK,(d,k)=>d===k]])
     for(const[f,ks]of list){if(st[f.id]||f.soma||!ks.length)continue;
-      const hit=l.find(([it,d])=>!used.has(it.id)&&ks.some(k=>pass(d,k)));
+      const hit=l.find(([it,d])=>!used.has(it.id)&&vale(f,it)&&ks.some(k=>pass(d,k)));
       if(hit){used.add(hit[0].id);st[f.id]={it:hit[0]}}}
   return st;
 }
@@ -642,39 +678,44 @@ async function setOrcPrev(sub,txt){const doc=structuredClone(D.fixas);const o=(d
   D.fixas=doc;setTimeout(render,0);await save('fixas',doc)}
 function fixasTable(){
   const F=D.fixas?.lista||[],O=D.fixas?.orcamento||[];const hist=[];for(let i=12;i>=1;i--)hist.push(addM(cur,-i));
-  const ativos=F.filter(f=>f.ativo);
+  const ativos=F.filter(f=>f.ativo),HV=hist12?hist:hist.slice(-3);
   const st=fixaStatus(cur),SS={};for(const m of hist)SS[m]=fixaStatus(m);
   const avg=a=>{const v=a.filter(x=>x>0);return v.length?v.reduce((x,y)=>x+y,0)/v.length:0};
   const media=f=>avg(hist.map(m=>fxValor(f,m,SS[m])));
   const fxPrev=ativos.reduce((a,f)=>a+prevOf(f,cur),0),fxPago=ativos.reduce((a,f)=>a+(st[f.id]?fxValor(f,cur,st):0),0);
-  const H=hist.map(m=>`<th class="hh">${MS[+m.slice(5)-1]}/${m.slice(2,4)}</th>`).join('');
+  const H=HV.map(m=>`<th class="hh">${MS[+m.slice(5)-1]}/${m.slice(2,4)}</th>`).join('');
   const ed=(k,v,lbl)=>`<td class="ip">${cell(k,fv(v),'n','inputmode="decimal" aria-label="'+esc(lbl)+'"')}</td>`;
   const pct=(g,p)=>p?Math.round(g/p*100):0;
+  const sec=t=>`<tr class="sec"><td colspan="${HV.length+7}">${t}</td></tr>`;
   // linhas das contas fixas
-  const fxRows=ativos.map(f=>{const pv=prevOf(f,cur),pago=!!st[f.id],pg=pago?fxValor(f,cur,st):0;return`<tr><th class="lh">${esc(f.nome.toUpperCase())}${f.parc?` <span class="hint">${esc(f.parc)}</span>`:''}</th><td style="text-align:start">${esc(f.forma||'')}</td><td style="text-align:start;white-space:nowrap">${fxCell(f,st)}</td>
+  const fxRow=f=>{const pv=prevOf(f,cur),pago=!!st[f.id],pg=pago?fxValor(f,cur,st):0;return`<tr><th class="lh">${esc(f.nome.toUpperCase())}${f.parc?` <span class="hint">${esc(f.parc)}</span>`:''}</th><td class="cp" style="text-align:start">${esc(f.forma||'')}</td><td style="text-align:start;white-space:nowrap">${fxCell(f,st)}</td>
     ${ed('fx:'+f.id+':prev',pv,'Previsto de '+f.nome+' em '+ymLabel(cur))}
     <td class="${pago?'y':''} ${pago&&pv&&pg-pv>=0.01?'neg':''}"><b>${pago?(fv(pg)||'0,00'):''}</b></td>
-    ${hist.map(m=>`<td class="hb">${fv(fxValor(f,m,SS[m]))||''}</td>`).join('')}<td><b>${fv(media(f))}</b></td><td><button class="ed" data-fe="${esc(f.id)}" aria-label="Editar ${esc(f.nome)}" title="Editar">⋯</button></td></tr>`}).join('');
+    ${HV.map(m=>`<td class="hb">${fv(fxValor(f,m,SS[m]))||''}</td>`).join('')}<td><b>${fv(media(f))}</b></td><td><button class="ed" data-fe="${esc(f.id)}" aria-label="Editar ${esc(f.nome)}" title="Editar">⋯</button></td></tr>`};
+  const gPend=ativos.filter(f=>!st[f.id]&&prevOf(f,cur)>0).sort((a,b)=>diaVenc(a)-diaVenc(b)),gPagas=ativos.filter(f=>st[f.id]),gZero=ativos.filter(f=>!st[f.id]&&!(prevOf(f,cur)>0));
+  const tg=(k,on)=>`<button class="chip mini" data-tg="${k}" aria-expanded="${on}">${on?'recolher':'mostrar'}</button>`;
+  const grupos=sec(`A PAGAR (${gPend.length}) · ${esc(brl(gPend.reduce((a,f)=>a+prevOf(f,cur),0)))}`)+gPend.map(fxRow).join('')
+    +sec(`<span class="ok">✓</span> PAGAS (${gPagas.length}) · ${esc(brl(fxPago))} ${gPagas.length?tg('pagas',verPagas):''}`)+(verPagas?gPagas.map(fxRow).join(''):'')
+    +(gZero.length?sec(`SEM VALOR NESTE MÊS (${gZero.length}) ${tg('zero',verZero)}`)+(verZero?gZero.map(fxRow).join(''):''):'');
   // estimativas por quinzena
   const ord=[...O].sort((a,b)=>(quinz(a.sub)||3)-(quinz(b.sub)||3));
-  const orcRow=o=>{const pv=orcPrev(o,cur),g=subGasto(o.sub,cur),fora=pv>0&&g-pv>=0.01,q=quinz(o.sub);return`<tr><th class="lh">${esc((o.nome||o.sub).toUpperCase())}</th><td style="text-align:start">${q===1?'1 a 15':q===2?'15 a 30':'—'}</td>
+  const orcRow=o=>{const pv=orcPrev(o,cur),g=subGasto(o.sub,cur),fora=pv>0&&g-pv>=0.01,q=quinz(o.sub);return`<tr><th class="lh">${esc((o.nome||o.sub).toUpperCase())}</th><td class="cp" style="text-align:start">${q===1?'1 a 15':q===2?'15 a 30':'—'}</td>
     <td style="text-align:start;white-space:nowrap">${g?`<span class="${fora?'neg':'ok'}">${fora?'▲ fora':'● valendo'}</span> <span class="hint">${fora?Math.max(1,pct(g-pv,pv))+'% a mais':pv?'usou '+pct(g,pv)+'%':'sem previsto'}</span>`:'<span class="hint">sem gasto</span>'}</td>
     ${ed('fo:'+o.sub+':prev',pv,'Estimativa de '+(o.nome||o.sub)+' em '+ymLabel(cur))}
     <td class="${g?'y':''} ${pv&&g-pv>=0.01?'neg':''}"><b>${fv(g)||''}</b></td>
-    ${hist.map(m=>`<td class="hb">${fv(orcHist(o,m))||''}</td>`).join('')}<td><b>${fv(avg(hist.map(m=>orcHist(o,m))))}</b></td><td></td></tr>`};
+    ${HV.map(m=>`<td class="hb">${fv(orcHist(o,m))||''}</td>`).join('')}<td><b>${fv(avg(hist.map(m=>orcHist(o,m))))}</b></td><td></td></tr>`};
   const qTot=q=>{const L=O.filter(o=>quinz(o.sub)===q);const p=L.reduce((a,o)=>a+orcPrev(o,cur),0),g=L.reduce((a,o)=>a+subGasto(o.sub,cur),0);return{p,g,L}};
-  const qRow=(q,lbl)=>{const{p,g,L}=qTot(q);if(!L.length)return'';const d=p-g;return`<tr class="tot qz"><td colspan="3" style="text-align:start">${lbl} — ${d>=0?`<span class="pos">dentro, sobram ${esc(brl(d))}</span>`:`<span class="neg">fora, passou ${esc(brl(-d))}</span>`}</td><td>${fv(p)}</td><td>${fv(g)}</td>${hist.map(m=>`<td>${fv(L.reduce((a,o)=>a+orcHist(o,m),0))}</td>`).join('')}<td>${fv(L.reduce((a,o)=>a+avg(hist.map(m=>orcHist(o,m))),0))}</td><td></td></tr>`};
+  const qRow=(q,lbl)=>{const{p,g,L}=qTot(q);if(!L.length)return'';const d=p-g;return`<tr class="tot qz"><td colspan="3" style="text-align:start">${lbl} — ${d>=0?`<span class="pos">dentro, sobram ${esc(brl(d))}</span>`:`<span class="neg">fora, passou ${esc(brl(-d))}</span>`}</td><td>${fv(p)}</td><td>${fv(g)}</td>${HV.map(m=>`<td>${fv(L.reduce((a,o)=>a+orcHist(o,m),0))}</td>`).join('')}<td>${fv(L.reduce((a,o)=>a+avg(hist.map(m=>orcHist(o,m))),0))}</td><td></td></tr>`};
   const oPrev=O.reduce((a,o)=>a+orcPrev(o,cur),0),oG=O.reduce((a,o)=>a+subGasto(o.sub,cur),0);
   const geralP=fxPrev+oPrev,geralG=fxPago+oG;
-  const sec=t=>`<tr class="sec"><td colspan="${hist.length+7}">${t}</td></tr>`;
-  return `<div class="blocks"><section class="blk"><table class="xl sum fx"><caption>CONTAS FIXAS E ESTIMATIVA · ${ymLabel(cur).toUpperCase()} <span class="hint" style="font-weight:400;margin-inline-start:8px">estimado ${brl(geralP)} · gasto até agora ${brl(geralG)} · ${ativos.filter(f=>st[f.id]).length} de ${ativos.length} contas pagas</span> <button class="chip mini" id="newFixa">+ Nova conta fixa</button></caption>
-   <thead><tr><th></th><th>PAGAMENTO</th><th>STATUS</th><th>PREVISTO</th><th>VALOR</th>${H}<th>MÉDIA</th><th></th></tr></thead><tbody>
-   ${sec('CONTAS FIXAS')}${fxRows}
-   <tr class="tot"><td colspan="3">TOTAL CONTAS FIXAS</td><td>${fv(fxPrev)}</td><td>${fv(fxPago)}</td>${hist.map(m=>`<td>${fv(ativos.reduce((a,f)=>a+fxValor(f,m,SS[m]),0))}</td>`).join('')}<td>${fv(ativos.reduce((a,f)=>a+media(f),0))}</td><td></td></tr>
-   ${O.length?sec('ESTIMATIVA POR QUINZENA <span class="hint" style="font-weight:400">— some os lançamentos pelo SUB (ex.: MER1 = mercado de 1 a 15, EXT2 = gasto extra de 15 a 30)</span>')+ord.map(orcRow).join('')+qRow(1,'1ª QUINZENA (1 a 15)')+qRow(2,'2ª QUINZENA (15 a 30)'):''}
-   <tr class="tot"><td colspan="3">TOTAL DO MÊS ${geralP-geralG>=0?`<span class="pos" style="font-weight:400">— dentro, sobram ${esc(brl(geralP-geralG))}</span>`:`<span class="neg" style="font-weight:400">— fora, passou ${esc(brl(geralG-geralP))}</span>`}</td><td>${fv(geralP)}</td><td>${fv(geralG)}</td><td colspan="${hist.length+2}"></td></tr></tbody></table></section></div>
+  return `<div class="blocks"><section class="blk"><table class="xl sum fx"><caption>CONTAS FIXAS E ESTIMATIVA · ${ymLabel(cur).toUpperCase()} <span class="hint" style="font-weight:400;margin-inline-start:8px">estimado ${brl(geralP)} · gasto até agora ${brl(geralG)} · ${ativos.filter(f=>st[f.id]).length} de ${ativos.length} contas pagas</span> <button class="chip mini" id="newFixa">+ Nova conta fixa</button> <button class="chip mini" data-tg="hist" aria-expanded="${hist12}">${hist12?'Ver só 3 meses':'Ver 12 meses'}</button></caption>
+   <thead><tr><th></th><th class="cp">PAGAMENTO</th><th>STATUS</th><th>PREVISTO</th><th>VALOR</th>${H}<th>MÉDIA</th><th></th></tr></thead><tbody>
+   ${grupos}
+   <tr class="tot"><td colspan="3">TOTAL CONTAS FIXAS</td><td>${fv(fxPrev)}</td><td>${fv(fxPago)}</td>${HV.map(m=>`<td>${fv(ativos.reduce((a,f)=>a+fxValor(f,m,SS[m]),0))}</td>`).join('')}<td>${fv(ativos.reduce((a,f)=>a+media(f),0))}</td><td></td></tr>
+   ${O.length?sec('ESTIMATIVA POR QUINZENA <span class="hint" style="font-weight:400">— some os lançamentos pelo SUB (ex.: MER1 = mercado de 1 a 15, EXT2 = gasto extra de 15 a 30)</span>')+ord.filter(o=>quinz(o.sub)===1).map(orcRow).join('')+qRow(1,'1ª QUINZENA (1 a 15)')+ord.filter(o=>quinz(o.sub)===2).map(orcRow).join('')+qRow(2,'2ª QUINZENA (15 a 30)')+ord.filter(o=>!quinz(o.sub)).map(orcRow).join(''):''}
+   <tr class="tot"><td colspan="3">TOTAL DO MÊS ${geralP-geralG>=0?`<span class="pos" style="font-weight:400">— dentro, sobram ${esc(brl(geralP-geralG))}</span>`:`<span class="neg" style="font-weight:400">— fora, passou ${esc(brl(geralG-geralP))}</span>`}</td><td>${fv(geralP)}</td><td>${fv(geralG)}</td><td colspan="${HV.length+2}"></td></tr></tbody></table></section></div>
    ${F.some(f=>!f.ativo)?`<div class="wrap" style="max-width:none"><h2>Inativas</h2><div class="chips">${F.filter(f=>!f.ativo).map(f=>`<button class="chip" data-fe="${esc(f.id)}">${esc(f.nome)}</button>`).join('')}</div></div>`:''}
-   <p class="hint wrap" style="max-width:none"><b>Previsto</b> (branco) é a sua estimativa: clique e digite; vale deste mês em diante. <b>Valor em amarelo</b> = conta já paga ou gasto que está valendo no mês (mercado, comida, extra). A conta fica paga sozinha quando aparece um lançamento com o nome dela; se não reconhecer, use “✓ pago”. As colunas azuis são os 12 meses anteriores, com a média para servir de base.</p>`;
+   <p class="hint wrap" style="max-width:none"><b>Previsto</b> (branco) é a sua estimativa: clique e digite; vale deste mês em diante. <b>Valor em amarelo</b> = conta já paga ou gasto que está valendo no mês (mercado, comida, extra). A conta fica paga sozinha quando aparece um lançamento com o nome dela; se não reconhecer, use “✓ pago”. As colunas azuis são os meses anteriores; a média é sempre dos últimos 12.</p>`;
 }
 
 function yearSums(y){
@@ -887,6 +928,8 @@ $('main').addEventListener('click',async e=>{
   else if(b.dataset.fu){marcaFixa(b.dataset.fu,false)}
   else if(b.dataset.inv){openInv(D.invest.lista.find(x=>x.id===b.dataset.inv))}
   else if(b.id==='newFixa')openFixa(null);
+  else if(b.dataset.part){part=b.dataset.part;render();scrollTo(0,0)}
+  else if(b.dataset.tg){if(b.dataset.tg==='pagas')verPagas=!verPagas;else if(b.dataset.tg==='zero')verZero=!verZero;else hist12=!hist12;render()}
   else if(b.dataset.hb){extraBlk.delete(b.dataset.hb);render()}
   else if(b.id==='newInv')openInv(null);
   else if(b.id==='sair'){await sb.auth.signOut();location.hash=''}
