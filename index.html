@@ -127,7 +127,7 @@ td.y{background:#ffff00}
 td.deb .cell{color:#b0124a;font-weight:700}
 tr.new td{background:#f3f9ef}tr.new .cell::placeholder{color:#8aa892;font-style:italic}
 tr.tot td{font-weight:700;padding:2px 6px;background:#f2f2f2;font-variant-numeric:tabular-nums}
-tr.tot td:first-child{text-align:start}
+tr.tot td:first-child{text-align:start}tr.sd td{background:#e2efda;font-size:15px;padding-block:6px}
 td.neg{color:#c00000}span.neg{color:#c00000;font-weight:700}td.pos{color:#00803c}
 .ok{color:#00803c;font-weight:700}
 .chip.mini{min-height:24px;padding:0 8px;font-size:12px}
@@ -482,9 +482,28 @@ function blocksFor(ym){
   return [...seen].sort((a,b)=>{const i=order.indexOf(a),j=order.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});
 }
 const cell=(k,val,cls='',attrs='')=>`<input class="cell ${cls}" data-k="${esc(k)}" value="${esc(val)}" ${attrs} autocomplete="off" spellcheck="false">`;
-const COLA=[34,138,82,90,46,54,24], COLC=[34,148,50,82,46,54,72,24];
+const COLA=[34,138,82,90,46,62,24], COLC=[34,148,50,82,46,62,72,24];
 const cols=w=>`<colgroup>${w.map(x=>`<col style="width:${x}px">`).join('')}</colgroup>`;
 const sumW=w=>w.reduce((a,b)=>a+b,0);
+// saldo da conta: parte do último saldo informado (D.saldos[conta][mês] = saldo no início do mês) e soma o que entrou e saiu
+function saldoIni(conta,ym){
+  const s=D.saldos?.[conta]||{},a=Object.keys(s).filter(k=>k<=ym).sort().pop();if(!a)return null;
+  let v=s[a];for(let m=a;m<ym;m=addM(m,1))for(const it of items(m))if(it.c===conta)v+=it.t==='e'?it.v:it.t==='s'?-it.v:0;
+  return Math.round(v*100)/100;
+}
+async function setSaldo(conta,txt){
+  const s={...(D.saldos?.[conta]||{})},t=txt.trim(),atual=saldoIni(conta,cur);
+  if(!t){if(!(cur in s)||Object.keys(s).filter(k=>k<=cur).length<2){render();return}delete s[cur]}
+  else{const v=parseV(t);if(isNaN(v)){toast('Valor inválido');render();return}if(Math.abs(v-atual)<0.005)return;s[cur]=v}
+  D.saldos={...D.saldos,[conta]:s};setTimeout(render,0);await save('saldos',D.saldos)}
+function saldoRows(conta,g,r){
+  const ini=saldoIni(conta,cur);if(ini==null)return'';
+  const fim=r2(ini+r-g),f0=v=>fv(v)||'0,00',cor=v=>v<0?'neg':'pos',man=D.saldos[conta][cur]!=null&&Object.keys(D.saldos[conta]).some(k=>k<cur);
+  const ab=conta===cfg().contas[0]?r2(items(cur).reduce((a,it)=>a+(it.t==='c'?it.v:0),0)):0;
+  return `<tr class="tot"><td colspan="3" style="font-weight:500">SALDO DO MÊS ANTERIOR${man?' <span class="hint">ajustado</span>':''}</td><td style="background:#fff;padding:0">${cell('sd:'+conta+':ini',f0(ini),'n','inputmode="decimal" title="Se o banco mostrar outro valor, corrija aqui. Apague para voltar ao cálculo." aria-label="Saldo do mês anterior"')}</td><td colspan="3"></td></tr>
+   <tr class="tot sd"><td colspan="3">DEVERIA TER NA CONTA</td><td class="${cor(fim)}">${f0(fim)}</td><td colspan="3"></td></tr>
+   ${ab>0?`<tr class="tot"><td colspan="3" style="font-weight:500">DEPOIS DE PAGAR O CARTÃO</td><td class="${cor(r2(fim-ab))}">${f0(r2(fim-ab))}</td><td colspan="3"></td></tr>`:''}`;
+}
 function blkA(conta,l){
   const key='a|'+conta;let g=0,r=0;
   const rows=l.map(it=>{const gv=it.t==='s'?it.v:0,rv=it.t==='e'?it.v:0;g+=gv;r+=rv;const id=it.id;
@@ -493,7 +512,7 @@ function blkA(conta,l){
   return `<section class="blk"><table class="xl" style="width:${sumW(COLA)}px">${cols(COLA)}<caption>${esc(conta.toUpperCase())}</caption>
    <thead><tr><th>DATA</th><th>OBS</th><th class="g">GASTO</th><th class="r">RECEBIMENTO</th><th>CAT</th><th>SUB</th><th></th></tr></thead><tbody>${rows}
    <tr class="new" data-new="${esc(key)}"><td>${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia do novo lançamento"')}</td><td>${cell(nk+'o','','','list="dlDesc" placeholder="novo lançamento…" aria-label="Descrição do novo lançamento"')}</td><td>${cell(nk+'g','','n','inputmode="decimal" aria-label="Gasto do novo lançamento"')}</td><td>${cell(nk+'r','','n','inputmode="decimal" aria-label="Recebimento do novo lançamento"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Categoria do novo lançamento"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo do novo lançamento"')}</td><td></td></tr>
-   <tr class="tot"><td colspan="2">TOTAL</td><td class="neg">${fv(g)}</td><td class="pos">${fv(r)}</td><td colspan="3"></td></tr></tbody></table></section>`;
+   <tr class="tot"><td colspan="2">TOTAL</td><td class="neg">${fv(g)}</td><td class="pos">${fv(r)}</td><td colspan="3"></td></tr>${saldoRows(conta,g,r)}</tbody></table></section>`;
 }
 const CARD0='Nubank';
 function cardList(){const n=new Set([CARD0,...cfg().cartoes.map(x=>x.n)]);for(const k in D)if(k[0]==='m')for(const it of D[k].itens)if(it.t==='c')n.add(it.c);return[...n]}
@@ -1098,6 +1117,7 @@ $('main').addEventListener('change',e=>{const t=e.target;
   else if(t.id==='addBlk'&&t.value){extraBlk.add(t.value);render()}
   else if(t.classList.contains('cell')){const{kind,f}=kParts(t.dataset.k);
     if(kind==='e')editCell(t);
+    else if(kind==='sd'){setSaldo(kParts(t.dataset.k).mid,t.value)}
     else if(kind==='fx'){setPrev(kParts(t.dataset.k).mid,t.value)}
     else if(kind==='fo'){setOrcPrev(kParts(t.dataset.k).mid,t.value)}
     else if(f==='o'){const sg=sug.get(t.value.toLowerCase().trim());if(!sg)return;const tr=t.closest('tr');
