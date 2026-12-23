@@ -128,7 +128,7 @@ td.deb .cell{color:#b0124a;font-weight:700}
 tr.new td{background:#f3f9ef}tr.new .cell::placeholder{color:#8aa892;font-style:italic}
 tr.tot td{font-weight:700;padding:2px 6px;background:#f2f2f2;font-variant-numeric:tabular-nums}
 tr.tot td:first-child{text-align:start}
-td.neg{color:#c00000}td.pos{color:#00803c}
+td.neg{color:#c00000}span.neg{color:#c00000;font-weight:700}td.pos{color:#00803c}
 .ok{color:#00803c;font-weight:700}
 .chip.mini{min-height:24px;padding:0 8px;font-size:12px}
 .ed{border:0;background:none;color:#777;width:28px;height:25px;padding:0;font-size:16px;line-height:1}
@@ -554,10 +554,15 @@ function fixaStatus(ym){
   const F=(D.fixas?.lista||[]).filter(f=>f.ativo),man=D.fixas?.pagos?.[ym]||{},used=new Set(),st={},L=learned();
   const l=items(ym).filter(it=>it.t!=='e'&&it.v>0).map(it=>[it,norm(it.o)]);
   for(const f of F)if(man[f.id])st[f.id]={manual:1};
+  // contas com "soma": podem ter vários pagamentos no mês; o que já conta numa estimativa (SUB) fica de fora
+  const orcS=new Set((D.fixas?.orcamento||[]).map(o=>o.sub));
+  for(const f of F){if(!f.soma||st[f.id])continue;const ks=fxKeys(f);
+    const hit=l.filter(([it,d])=>!it.deb&&!orcS.has(String(it.sub||'').toUpperCase())&&ks.some(k=>hasWord(d,k))).map(x=>x[0]);
+    if(hit.length){hit.forEach(it=>used.add(it.id));st[f.id]={it:{...hit[0],o:hit.map(it=>it.o).join(' + '),v:hit.reduce((a,it)=>a+it.v,0)}}}}
   const byLen=arr=>arr.sort((a,b)=>Math.max(0,...b[1].map(k=>k.length))-Math.max(0,...a[1].map(k=>k.length)));
   const nameK=byLen(F.map(f=>[f,fxKeys(f)])),learnK=byLen(F.filter(f=>!f.chaves).map(f=>[f,L[f.id]||[]]));
   for(const[list,pass]of[[nameK,(d,k)=>d===k],[nameK,hasWord],[learnK,(d,k)=>d===k]])
-    for(const[f,ks]of list){if(st[f.id]||!ks.length)continue;
+    for(const[f,ks]of list){if(st[f.id]||f.soma||!ks.length)continue;
       const hit=l.find(([it,d])=>!used.has(it.id)&&ks.some(k=>pass(d,k)));
       if(hit){used.add(hit[0].id);st[f.id]={it:hit[0]}}}
   return st;
@@ -652,8 +657,8 @@ function fixasTable(){
     ${hist.map(m=>`<td class="hb">${fv(fxValor(f,m,SS[m]))||''}</td>`).join('')}<td><b>${fv(media(f))}</b></td><td><button class="ed" data-fe="${esc(f.id)}" aria-label="Editar ${esc(f.nome)}" title="Editar">⋯</button></td></tr>`}).join('');
   // estimativas por quinzena
   const ord=[...O].sort((a,b)=>(quinz(a.sub)||3)-(quinz(b.sub)||3));
-  const orcRow=o=>{const pv=orcPrev(o,cur),g=subGasto(o.sub,cur),pc=pct(g,pv),q=quinz(o.sub);return`<tr><th class="lh">${esc((o.nome||o.sub).toUpperCase())}</th><td style="text-align:start">${q===1?'1 a 15':q===2?'15 a 30':'—'}</td>
-    <td style="text-align:start;white-space:nowrap">${g?`<span class="${pc>100?'neg':'ok'}">${pc>100?'▲ fora':'● valendo'}</span> <span class="hint">${pc}%</span>`:'<span class="hint">sem gasto</span>'}</td>
+  const orcRow=o=>{const pv=orcPrev(o,cur),g=subGasto(o.sub,cur),fora=pv>0&&g-pv>=0.01,q=quinz(o.sub);return`<tr><th class="lh">${esc((o.nome||o.sub).toUpperCase())}</th><td style="text-align:start">${q===1?'1 a 15':q===2?'15 a 30':'—'}</td>
+    <td style="text-align:start;white-space:nowrap">${g?`<span class="${fora?'neg':'ok'}">${fora?'▲ fora':'● valendo'}</span> <span class="hint">${fora?Math.max(1,pct(g-pv,pv))+'% a mais':pv?'usou '+pct(g,pv)+'%':'sem previsto'}</span>`:'<span class="hint">sem gasto</span>'}</td>
     ${ed('fo:'+o.sub+':prev',pv,'Estimativa de '+(o.nome||o.sub)+' em '+ymLabel(cur))}
     <td class="${g?'y':''} ${pv&&g-pv>=0.01?'neg':''}"><b>${fv(g)||''}</b></td>
     ${hist.map(m=>`<td class="hb">${fv(orcHist(o,m))||''}</td>`).join('')}<td><b>${fv(avg(hist.map(m=>orcHist(o,m))))}</b></td><td></td></tr>`};
