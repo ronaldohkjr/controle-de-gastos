@@ -719,7 +719,7 @@ const fxKeys=f=>(f.chaves?f.chaves.split(/[,;]/):f.nome.split('/')).map(norm).fi
 let learnCache=null;
 const hasWord=(desc,k)=>(' '+desc+' ').includes(' '+k+' ');
 function learned(){
-  if(learnCache)return learnCache;learnCache={};
+  if(learnCache)return learnCache;learnCache={};const lc={};
   const all=(D.fixas?.lista||[]);
   for(const f of all){const cnt={},occ={};
     const others=all.filter(g=>g.id!==f.id).flatMap(fxKeys);
@@ -728,9 +728,13 @@ function learned(){
       for(const it of items(m)){if(it.t==='e'||(it.p&&!f.parc))continue;const d=norm(it.o);if(!d)continue;any.add(d);
         if(Math.abs(it.v-v)<0.01&&!others.some(k=>hasWord(d,k)))hit.add(d)}
       hit.forEach(d=>cnt[d]=(cnt[d]||0)+1);any.forEach(d=>occ[d]=(occ[d]||0)+1)}
+    lc[f.id]=cnt;
     // descrição que, quando aparece no mês, quase sempre tem o valor pago da conta
     learnCache[f.id]=Object.entries(cnt).filter(([d,n])=>n>=2&&n/occ[d]>=0.6).sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>x[0]);
   }
+  // a mesma descrição só serve para uma conta: a que mais a usou (contas de mesmo nome dividem)
+  const nm=Object.fromEntries(all.map(f=>[f.id,norm(f.nome)])),L0=structuredClone(learnCache);
+  for(const id in L0)learnCache[id]=L0[id].filter(d=>!all.some(g=>nm[g.id]!==nm[id]&&L0[g.id].includes(d)&&(lc[g.id][d]>lc[id][d])));
   return learnCache;
 }
 // reconhece o pagamento de cada conta fixa nos lançamentos do mês (Itaú, Carteira, cartões).
@@ -741,7 +745,8 @@ function fixaStatus(ym){
   const ant=new Set((D.antecip?.lista||[]).map(a=>a.id));
   const l=items(ym).filter(it=>it.t!=='e'&&it.v>0&&!ant.has(it.id)).map(it=>[it,norm(it.o)]);
   const nao=f=>String(f.nao||'').split(/[,;]/).map(norm).filter(Boolean);
-  const vale=(f,it)=>(!f.fora||(it.cat!==f.fora&&!it.deb))&&!nao(f).some(k=>hasWord(norm(it.o),k));
+  // compra (CAT CP) e gasto da outra pessoa não são conta fixa, mesmo com o nome parecido
+  const vale=(f,it)=>!it.deb&&String(it.cat||'').toUpperCase()!=='CP'&&(!f.fora||it.cat!==f.fora)&&!nao(f).some(k=>hasWord(norm(it.o),k));
   for(const f of F)if(man[f.id])st[f.id]={manual:1};
   // contas com "soma": podem ter vários pagamentos no mês; o que já conta numa estimativa (SUB) fica de fora
   const orcS=new Set((D.fixas?.orcamento||[]).map(o=>o.sub));
@@ -753,7 +758,7 @@ function fixaStatus(ym){
   const nameK=byLen(F.map(f=>[f,fxKeys(f)])),learnK=byLen(F.filter(f=>!f.chaves).map(f=>[f,L[f.id]||[]]));
   for(const[list,pass]of[[nameK,(d,k)=>d===k],[nameK,hasWord],[learnK,(d,k)=>d===k]])
     for(const[f,ks]of list){if(st[f.id]||f.soma||!ks.length)continue;
-      const hit=l.find(([it,d])=>!used.has(it.id)&&vale(f,it)&&ks.some(k=>pass(d,k)));
+      const hs=l.filter(([it,d])=>!used.has(it.id)&&vale(f,it)&&ks.some(k=>pass(d,k))),hv=f.hist?.[ym],hit=hs.find(x=>Math.abs(x[0].v-hv)<0.01)||hs[0];
       if(hit){used.add(hit[0].id);st[f.id]={it:hit[0]}}}
   return st;
 }
@@ -763,7 +768,8 @@ async function setPrev(id,txt){const doc=structuredClone(D.fixas);const f=doc.li
   const t=txt.trim();f.prev=f.prev||{};
   if(!t)delete f.prev[cur];else{const v=parseV(t);if(isNaN(v)){toast('Valor inválido');render();return}if(Math.abs(v-prevOf(f,cur))<0.005&&!(cur in f.prev))return;f.prev[cur]=v}
   D.fixas=doc;setTimeout(render,0);await save('fixas',doc)}
-const fxValor=(f,ym,st)=>st[f.id]?.it?st[f.id].it.v:(f.hist?.[ym]||0);
+// nos meses que vieram da planilha vale o que foi anotado lá
+const fxValor=(f,ym,st)=>f.hist?.[ym]||st[f.id]?.it?.v||0;
 function fxCell(f,st){const x=st[f.id];
   if(x?.it)return`<span class="ok" title="${esc(x.it.o)} · ${esc(x.it.c)} · ${esc(brl(x.it.v))}">✓ pago</span> <span class="hint">${esc(x.it.c)}</span>`;
   if(x?.manual)return`<span class="ok">✓ pago</span> <button class="chip mini" data-fu="${esc(f.id)}" title="Desfazer marcação manual">desfazer</button>`;
