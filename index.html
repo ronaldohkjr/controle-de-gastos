@@ -412,7 +412,7 @@ function buildSuggest(){
   $('dlDesc').innerHTML=[...sug.keys()].slice(-600).map(s=>'<option value="'+esc(s)+'">').join('');
   $('dlCards').innerHTML=cardList().map(x=>'<option value="'+esc(x)+'">').join('');
   $('dlCat').innerHTML=cfg().cats.map(c=>'<option value="'+esc(c.k)+'">'+esc(c.n)+'</option>').join('')+REC().map(([k,l])=>'<option value="'+esc(k)+'">'+esc(l)+' (recebido)</option>').join('');
-  $('dlSub').innerHTML=[...cfg().subs,'DEB'].map(x=>'<option value="'+esc(x)+'">'+(x==='DEB'?esc(p2()):'')+'</option>').join('');
+  $('dlSub').innerHTML=[...listaSubs(),'DEB'].map(x=>'<option value="'+esc(x)+'">'+(x==='DEB'?esc(p2()):'')+'</option>').join('');
 }
 
 // ---------- views ----------
@@ -488,7 +488,7 @@ const sumW=w=>w.reduce((a,b)=>a+b,0);
 function blkA(conta,l){
   const key='a|'+conta;let g=0,r=0;
   const rows=l.map(it=>{const gv=it.t==='s'?it.v:0,rv=it.t==='e'?it.v:0;g+=gv;r+=rv;const id=it.id;
-    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td class="${gv&&(it.cat||it.sub)?'y':''}">${cell('e:'+id+':g',fv(gv),'n','inputmode="decimal" aria-label="Gasto"')}</td><td class="${rv&&it.cat?'y':''}">${cell('e:'+id+':r',fv(rv),'n','inputmode="decimal" aria-label="Recebimento"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Categoria"')}</td><td>${cell('e:'+id+':sub',it.sub||'','c','list="dlSub" aria-label="Grupo"')}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
+    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td class="${gv&&(it.cat||it.sub)?'y':''}">${cell('e:'+id+':g',fv(gv),'n','inputmode="decimal" aria-label="Gasto"')}</td><td class="${rv&&it.cat?'y':''}">${cell('e:'+id+':r',fv(rv),'n','inputmode="decimal" aria-label="Recebimento"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Categoria"')}</td><td>${cell('e:'+id+':sub',subVer(it),'c','list="dlSub" aria-label="Grupo"'+subDica(it))}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
   const nk='n:'+key+':';
   return `<section class="blk"><table class="xl" style="width:${sumW(COLA)}px">${cols(COLA)}<caption>${esc(conta.toUpperCase())}</caption>
    <thead><tr><th>DATA</th><th>OBS</th><th class="g">GASTO</th><th class="r">RECEBIMENTO</th><th>CAT</th><th>SUB</th><th></th></tr></thead><tbody>${rows}
@@ -502,7 +502,7 @@ function cardName(s){s=(s||'').trim();if(!s)return CARD0;const l=s.toLowerCase()
 function blkC(l){
   const key='c|*';let tot=0,deb=0;const per={};
   const rows=l.map(it=>{tot+=it.v;if(it.deb)deb+=it.v;per[it.c]=(per[it.c]||0)+it.v;const id=it.id;
-    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td>${cell('e:'+id+':p',it.p||'','c','aria-label="Parcela"')}</td><td class="${it.v&&(it.cat||it.sub||it.deb)?'y':''}">${cell('e:'+id+':v',fv(it.v),'n','inputmode="decimal" aria-label="Valor"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Tipo"')}</td><td class="${it.deb?'deb':''}">${cell('e:'+id+':sub',it.deb?'DEB':(it.sub||''),'c','list="dlSub" aria-label="Grupo (DEB = '+esc(p2())+')"')}</td><td class="${it.c===CARD0?'cn':'co'}">${cell('e:'+id+':c',it.c,'cc','list="dlCards" aria-label="Cartão"')}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
+    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td>${cell('e:'+id+':p',it.p||'','c','aria-label="Parcela"')}</td><td class="${it.v&&(it.cat||it.sub||it.deb)?'y':''}">${cell('e:'+id+':v',fv(it.v),'n','inputmode="decimal" aria-label="Valor"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Tipo"')}</td><td class="${it.deb?'deb':''}">${cell('e:'+id+':sub',it.deb?'DEB':subVer(it),'c','list="dlSub" aria-label="Grupo (DEB = '+esc(p2())+')"'+subDica(it))}</td><td class="${it.c===CARD0?'cn':'co'}">${cell('e:'+id+':c',it.c,'cc','list="dlCards" aria-label="Cartão"')}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
   const nk='n:'+key+':';const ks=Object.keys(per).filter(k=>Math.abs(per[k])>=0.005).sort((a,b)=>(a===CARD0?-1:b===CARD0?1:a.localeCompare(b)));
   return `<section class="blk"><table class="xl" style="width:${sumW(COLC)}px">${cols(COLC)}<caption>CARTÃO <span class="hint">em branco = ${CARD0}</span></caption>
    <thead><tr><th>DIA</th><th>OBS</th><th>PARCELA</th><th>VALOR</th><th>TIPO</th><th>SUB</th><th>CARTÃO</th><th></th></tr></thead><tbody>${rows}
@@ -528,7 +528,7 @@ function vMes(){
   if(part==='contas')return h+fixasTable();
   if(part==='resumo')return h+`<div class="blocks">`+painel(pend,saldo,aberto)+antResumo()+resumo(l,t,bl)+`</div>`+(dg!=null?`<p class="hint wrap" style="max-width:none">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto na conta em relação ao mês anterior.</p>`:'');
   h+=`<div class="xact" style="padding:10px 16px 0;justify-content:flex-end">${trz.length?`<button class="chip" id="trazer" style="background:#217346;color:#fff;border-color:#217346">Trazer ${trz.length} parcela${trz.length>1?'s':''} de ${MES[+addM(cur,-1).slice(5)-1]}</button>`:''}<button class="chip" id="antec">Antecipar parcelas</button>${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div>`;
-  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela já lança as outras 9 nos meses seguintes (vale também para uma compra que já está na lista), e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
+  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela já lança as outras 9 nos meses seguintes (vale também para uma compra que já está na lista), e “DEB” no SUB marca compra de ${esc(p2())}. No SUB use só MER, COM ou EXT: a quinzena sai do dia (para escolher, digite EXT1 ou EXT2).</p><div class="blocks lado">`;
   for(const b of bl){let x=b==='c|*'?blkC(l.filter(it=>it.t==='c')):blkA(b.slice(2),l.filter(it=>it.t!=='c'&&it.c===b.slice(2)));
     if(extraBlk.has(b))x=x.replace('</caption>',` <button class="ed hideblk" data-hb="${esc(b)}" title="Ocultar esta conta" aria-label="Ocultar esta conta">✕ ocultar</button></caption>`);h+=x}
   return h+`</div>`;
@@ -753,7 +753,8 @@ function editCell(inp){
   else if(f==='p'){if(s&&s!=='-')it.p=s.replace('/','|');else delete it.p}
   else if(f==='c'&&it.t==='c')it.c=cardName(s);
   else if(f==='cat'){if(s)it.cat=it.t==='e'?recCode(s):s.toUpperCase();else delete it.cat}
-  else if(f==='sub'){const u=s.toUpperCase();delete it.sub;delete it.deb;if(u==='DEB'&&it.t==='c')it.deb=1;else if(u)it.sub=u}
+  else if(f==='sub'){const u=s.toUpperCase();delete it.sub;delete it.deb;if(u==='DEB'&&it.t==='c')it.deb=1;else if(u)it.sub=subAuto(u,it)}
+  if((f==='d'||f==='p'||f==='c')&&it0.sub&&subVer(it0)!==it0.sub)it.sub=subAuto(subBase(it0.sub),it);
   if(JSON.stringify(it)===JSON.stringify(it0))return;
   if(it.t==='c')salvaEdicao(cur,it0,it);else gridSave([[cur,it]]);
 }
@@ -767,10 +768,11 @@ async function commitNew(tr,loud){
   else{const g=parseV(o.g||''),r=parseV(o.r||'');if(g>0){t='s';v=g}else if(r>0){t='e';v=r}else{if(loud)toast('Preencha o gasto ou o recebimento');return false}}
   const base={c:conta,t,v,o:o.o||''};const d=parseInt(o.d,10);if(d>=1&&d<=31)base.d=d;
   if(o.cat)base.cat=t==='e'?recCode(o.cat):o.cat.toUpperCase();
-  const sub=(o.sub||'').toUpperCase();if(sub==='DEB'&&t==='c')base.deb=1;else if(sub)base.sub=sub;
+  const sub=(o.sub||'').toUpperCase();if(sub==='DEB'&&t==='c')base.deb=1;
   let k=1,n=1;
   if(t==='c'&&o.p){const m=o.p.match(/^(\d+)\s*[|\/]\s*(\d+)$/),m1=o.p.match(/^(\d+)$/);if(m){k=+m[1];n=+m[2]}else if(m1)n=+m1[1]}
   n=Math.min(Math.max(n,1),48);k=Math.min(Math.max(k,1),n);
+  if(sub&&!base.deb)base.sub=subAuto(sub,{...base,p:n>1?k+'|'+n:''});
   const ord=Math.floor(Date.now()/1000),g=n>1?'g'+Date.now().toString(36):null,pairs=[];
   for(let p=k;p<=n;p++){const it={...(p>k?subSeg(base):base),id:newId(),ordem:ord};if(g){it.g=g;it.p=p+'|'+n}pairs.push([addM(cur,p-k),it])}
   tr._busy=1;focusNext='n:'+key+':d';
@@ -789,6 +791,19 @@ function moveCell(inp,dir){
 const subGasto=(sub,ym)=>items(ym).reduce((a,it)=>a+(it.t!=='e'&&!it.deb&&String(it.sub||'').toUpperCase()===sub?it.v:0),0);
 const orcHist=(o,ym)=>items(ym).length?subGasto(o.sub,ym):(o.hist?.[ym]||0);
 const orcPrev=(o,ym)=>{const p=o.prev||{};const ks=Object.keys(p).filter(k=>k<=ym).sort();return ks.length?p[ks[ks.length-1]]:(o.meta||0)};
+// o SUB é digitado sem número (MER, COM, EXT) e a quinzena sai do dia:
+// 1 a 14 = 1ª; 15 em diante = 2ª; no cartão, depois do fechamento ou parcela seguinte = 1ª
+const subBase=s=>{s=String(s||'').toUpperCase();const b=s.replace(/[12]$/,'');return b!==s&&(D.fixas?.orcamento||[]).some(o=>o.sub===b+'1')?b:s};
+const ehBase=s=>(D.fixas?.orcamento||[]).some(o=>o.sub===s+'1');
+function subAuto(base,it){
+  if(!ehBase(base))return base;let q=1;const d=it.d||(cur===ymOf(today)?today.getDate():1);
+  if(it.t==='c'){const P=String(it.p||'').match(/^(\d+)\|/),f=cfg().cartoes.find(x=>x.n===it.c)?.fecha||31;if(!(P&&+P[1]>1)&&d>=15&&d<=f)q=2}
+  else if(d>=15)q=2;
+  return base+q}
+// mostra sem número quando a quinzena segue a regra; com número quando foi escolhida à mão
+const subVer=it=>{const s=it.sub||'',b=subBase(s);return b!==s&&subAuto(b,it)===s?b:s};
+const subDica=it=>{const q=subBase(it.sub)!==(it.sub||'')?quinz(it.sub):0;return q?` title="${q}ª quinzena"`:''};
+const listaSubs=()=>[...new Set(cfg().subs.map(subBase))];
 const quinz=sub=>/1$/.test(sub)?1:/2$/.test(sub)?2:0;
 async function setOrcPrev(sub,txt){const doc=structuredClone(D.fixas);const o=(doc.orcamento||[]).find(x=>x.sub===sub);if(!o)return;
   const t=txt.trim();o.prev=o.prev||{};
@@ -817,7 +832,7 @@ function fixasTable(){
     +(gZero.length?sec(`SEM VALOR NESTE MÊS (${gZero.length}) ${tg('zero',verZero)}`)+(verZero?gZero.map(fxRow).join(''):''):'');
   // estimativas por quinzena
   const ord=[...O].sort((a,b)=>(quinz(a.sub)||3)-(quinz(b.sub)||3));
-  const orcRow=o=>{const pv=orcPrev(o,cur),g=subGasto(o.sub,cur),fora=pv>0&&g-pv>=0.01,q=quinz(o.sub);return`<tr><th class="lh">${esc((o.nome||o.sub).toUpperCase())}</th><td class="cp" style="text-align:start">${q===1?'1 a 15':q===2?'15 a 30':'—'}</td>
+  const orcRow=o=>{const pv=orcPrev(o,cur),g=subGasto(o.sub,cur),fora=pv>0&&g-pv>=0.01,q=quinz(o.sub);return`<tr><th class="lh">${esc((o.nome||o.sub).toUpperCase().replace(o.sub,subBase(o.sub)))}</th><td class="cp" style="text-align:start">${q===1?'1 a 15':q===2?'15 a 30':'—'}</td>
     <td style="text-align:start;white-space:nowrap">${g?`<span class="${fora?'neg':'ok'}">${fora?'▲ fora':'● valendo'}</span> <span class="hint">${fora?Math.max(1,pct(g-pv,pv))+'% a mais':pv?'usou '+pct(g,pv)+'%':'sem previsto'}</span>`:'<span class="hint">sem gasto</span>'}</td>
     ${ed('fo:'+o.sub+':prev',pv,'Estimativa de '+(o.nome||o.sub)+' em '+ymLabel(cur))}
     <td class="${g?'y':''} ${pv&&g-pv>=0.01?'neg':''}"><b>${fv(g)||''}</b></td>
@@ -830,7 +845,7 @@ function fixasTable(){
    <thead><tr><th></th><th class="cp">PAGAMENTO</th><th>STATUS</th><th>PREVISTO</th><th>VALOR</th>${H}<th>MÉDIA</th><th></th></tr></thead><tbody>
    ${grupos}
    <tr class="tot"><td colspan="3">TOTAL CONTAS FIXAS</td><td>${fv(fxPrev)}</td><td>${fv(fxPago)}</td>${HV.map(m=>`<td>${fv(ativos.reduce((a,f)=>a+fxValor(f,m,SS[m]),0))}</td>`).join('')}<td>${fv(ativos.reduce((a,f)=>a+media(f),0))}</td><td></td></tr>
-   ${O.length?sec('ESTIMATIVA POR QUINZENA <span class="hint" style="font-weight:400">— some os lançamentos pelo SUB (ex.: MER1 = mercado de 1 a 15, EXT2 = gasto extra de 15 a 30)</span>')+ord.filter(o=>quinz(o.sub)===1).map(orcRow).join('')+qRow(1,'1ª QUINZENA (1 a 15)')+ord.filter(o=>quinz(o.sub)===2).map(orcRow).join('')+qRow(2,'2ª QUINZENA (15 a 30)')+ord.filter(o=>!quinz(o.sub)).map(orcRow).join(''):''}
+   ${O.length?sec('ESTIMATIVA POR QUINZENA <span class="hint" style="font-weight:400">— no SUB use só ${esc([...new Set(O.filter(o=>quinz(o.sub)).map(o=>subBase(o.sub)))].join(', '))}; a quinzena sai do dia</span>')+ord.filter(o=>quinz(o.sub)===1).map(orcRow).join('')+qRow(1,'1ª QUINZENA (1 a 15)')+ord.filter(o=>quinz(o.sub)===2).map(orcRow).join('')+qRow(2,'2ª QUINZENA (15 a 30)')+ord.filter(o=>!quinz(o.sub)).map(orcRow).join(''):''}
    <tr class="tot"><td colspan="3">TOTAL DO MÊS ${geralP-geralG>=0?`<span class="pos" style="font-weight:400">— dentro, sobram ${esc(brl(geralP-geralG))}</span>`:`<span class="neg" style="font-weight:400">— fora, passou ${esc(brl(geralG-geralP))}</span>`}</td><td>${fv(geralP)}</td><td>${fv(geralG)}</td><td colspan="${HV.length+2}"></td></tr></tbody></table></section></div>
    ${F.some(f=>!f.ativo)?`<div class="wrap" style="max-width:none"><h2>Inativas</h2><div class="chips">${F.filter(f=>!f.ativo).map(f=>`<button class="chip" data-fe="${esc(f.id)}">${esc(f.nome)}</button>`).join('')}</div></div>`:''}
    <p class="hint wrap" style="max-width:none"><b>Previsto</b> (branco) é a sua estimativa: clique e digite; vale deste mês em diante. <b>Valor em amarelo</b> = conta já paga ou gasto que está valendo no mês (mercado, comida, extra). A conta fica paga sozinha quando aparece um lançamento com o nome dela; se não reconhecer, use “✓ pago”. As colunas azuis são os meses anteriores; a média é sempre dos últimos 12.</p>`;
@@ -941,7 +956,7 @@ function fatHint(){
 function openForm(it,ym,i,pre){
   const c=cfg();
   fillSelect($('fCat'),[['','—'],...c.cats.map(x=>[x.k,x.n])]);
-  fillSelect($('fSub'),[['','—'],...c.subs.map(x=>[x,x])]);
+  fillSelect($('fSub'),[['','—'],...[...new Set([...listaSubs(),...(it?.sub?[subVer(it)]:[])])].map(x=>[x,x])]);
   F.edit=it?{ym,i}:null;
   $('fTitle').textContent=it?'Editar lançamento':'Novo lançamento';
   $('fDel').hidden=!it;$('fDebTxt').textContent='Compra de '+p2();
@@ -953,12 +968,12 @@ function openForm(it,ym,i,pre){
   $('fData').value=mm+'-'+pad(Math.min(day,new Date(yy,mo,0).getDate()));
   F.saved=false;
   $('fDesc').value=base.o||'';$('fValor').value=base.v?String(base.v).replace('.',','):'';
-  $('fCat').value=base.cat||'';$('fSub').value=base.sub||'';$('fDeb').checked=!!base.deb;$('fParc').value=1;
+  $('fCat').value=base.cat||'';$('fSub').value=base.sub?subVer(base):'';$('fDeb').checked=!!base.deb;$('fParc').value=1;
   fatHint();$('dlg').showModal();if(!it)$('fDesc').focus();
 }
 $('fTipo').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTipo(b.dataset.t)});
 ['fData','fConta','fParc','fValor'].forEach(id=>$(id).addEventListener('input',fatHint));
-$('fDesc').addEventListener('change',()=>{const s=sug.get($('fDesc').value.toLowerCase().trim());if(!s||F.edit)return;if(!$('fCat').value)$('fCat').value=s.cat;if(!$('fSub').value)$('fSub').value=s.sub;if(s.t&&s.t!==F.t&&!$('fValor').value){setTipo(s.t);if(s.c)$('fConta').value=s.c}});
+$('fDesc').addEventListener('change',()=>{const s=sug.get($('fDesc').value.toLowerCase().trim());if(!s||F.edit)return;if(!$('fCat').value)$('fCat').value=s.cat;if(!$('fSub').value)$('fSub').value=subBase(s.sub);if(s.t&&s.t!==F.t&&!$('fValor').value){setTipo(s.t);if(s.c)$('fConta').value=s.c}});
 $('fCancel').onclick=()=>$('dlg').close();
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -966,7 +981,7 @@ $('frm').addEventListener('submit',async e=>{
   if(isNaN(v)){toast('Informe um valor');return}
   const ds=$('fData').value;const d=+ds.slice(8,10);F.saved=true;
   const base={c:$('fConta').value,d,o:$('fDesc').value.trim(),v,t:F.t};
-  if($('fCat').value)base.cat=$('fCat').value;if($('fSub').value)base.sub=$('fSub').value;if(F.t==='c'&&$('fDeb').checked)base.deb=1;
+  if($('fCat').value)base.cat=$('fCat').value;if($('fSub').value)base.sub=subAuto($('fSub').value,{...base,p:F.edit?items(F.edit.ym)[F.edit.i]?.p:''});if(F.t==='c'&&$('fDeb').checked)base.deb=1;
   $('dlg').close();
   try{
     if(F.edit){
@@ -1086,7 +1101,7 @@ $('main').addEventListener('change',e=>{const t=e.target;
     else if(kind==='fx'){setPrev(kParts(t.dataset.k).mid,t.value)}
     else if(kind==='fo'){setOrcPrev(kParts(t.dataset.k).mid,t.value)}
     else if(f==='o'){const sg=sug.get(t.value.toLowerCase().trim());if(!sg)return;const tr=t.closest('tr');
-      for(const[ff,val]of[['cat',sg.cat],['sub',sg.deb?'DEB':sg.sub]]){const c=tr.querySelector(`[data-k$=":${ff}"]`);if(c&&!c.value&&val)c.value=val}}}
+      for(const[ff,val]of[['cat',sg.cat],['sub',sg.deb?'DEB':subBase(sg.sub)]]){const c=tr.querySelector(`[data-k$=":${ff}"]`);if(c&&!c.value&&val)c.value=val}}}
 });
 $('main').addEventListener('keydown',e=>{const t=e.target;if(!t.classList?.contains('cell'))return;
   const tr=t.closest('tr');
