@@ -528,7 +528,7 @@ function vMes(){
   if(part==='contas')return h+fixasTable();
   if(part==='resumo')return h+`<div class="blocks">`+painel(pend,saldo,aberto)+antResumo()+resumo(l,t,bl)+`</div>`+(dg!=null?`<p class="hint wrap" style="max-width:none">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto na conta em relação ao mês anterior.</p>`:'');
   h+=`<div class="xact" style="padding:10px 16px 0;justify-content:flex-end">${trz.length?`<button class="chip" id="trazer" style="background:#217346;color:#fff;border-color:#217346">Trazer ${trz.length} parcela${trz.length>1?'s':''} de ${MES[+addM(cur,-1).slice(5)-1]}</button>`:''}<button class="chip" id="antec">Antecipar parcelas</button>${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div>`;
-  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela lança as 10 parcelas nos meses seguintes, e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
+  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela já lança as outras 9 nos meses seguintes (vale também para uma compra que já está na lista), e “DEB” no SUB marca compra de ${esc(p2())}.</p><div class="blocks lado">`;
   for(const b of bl){let x=b==='c|*'?blkC(l.filter(it=>it.t==='c')):blkA(b.slice(2),l.filter(it=>it.t!=='c'&&it.c===b.slice(2)));
     if(extraBlk.has(b))x=x.replace('</caption>',` <button class="ed hideblk" data-hb="${esc(b)}" title="Ocultar esta conta" aria-label="Ocultar esta conta">✕ ocultar</button></caption>`);h+=x}
   return h+`</div>`;
@@ -538,13 +538,36 @@ function vMes(){
 const parc=it=>{const m=it.t==='c'&&it.v>0&&String(it.p||'').match(/^(\d+)\|(\d+)$/);return m?{k:+m[1],n:+m[2]}:null};
 const antAtivas=()=>(D.antecip?.lista||[]).filter(a=>items(a.ym).some(x=>x.id===a.id));
 const coberta=(it,k)=>!!it.g&&antAtivas().some(a=>a.g===it.g&&k>=a.de&&k<=a.ate);
-const mesma=(a,x)=>x.t==='c'&&x.c===a.c&&((a.g&&x.g===a.g)||norm(x.o)===norm(a.o));
+const mesma=(a,x)=>x.t==='c'&&x.c===a.c&&(a.g&&x.g?a.g===x.g:norm(x.o)===norm(a.o));
 function parcelasFaltando(ym){
   const pool=items(ym).filter(parc),want=[];
   for(const s of items(addM(ym,-1))){const P=parc(s);if(P&&P.k<P.n&&!coberta(s,P.k+1))want.push({s,p:(P.k+1)+'|'+P.n})}
   const tira=(w,f)=>{const i=pool.findIndex(x=>x.p===w.p&&f(w.s,x));if(i<0)return false;pool.splice(i,1);return true};
   const resto=want.filter(w=>!tira(w,mesma));
   return resto.filter(w=>!tira(w,(s,x)=>x.c===s.c&&x.d===s.d&&Math.abs(x.v-s.v)<=0.1)); // mesma compra com outro nome
+}
+// nas parcelas seguintes o grupo da 2ª quinzena passa para a 1ª (a fatura já vem comprometida)
+const subSeg=it=>{const x={...it};if(x.sub)x.sub=x.sub.replace(/2$/,'1');return x};
+// parcelas que ainda não existem nos meses seguintes ao da compra
+function futuras(ym,it){
+  const P=parc(it);if(!P||P.k>=P.n||P.n>48)return[];const out=[];
+  for(let k=P.k+1;k<=P.n;k++){const m=addM(ym,k-P.k),p=k+'|'+P.n;
+    if(!coberta(it,k)&&!items(m).some(x=>x.p===p&&mesma(it,x)))out.push([m,{...subSeg(it),id:newId(),p,ordem:it.ordem||0}])}
+  return out;
+}
+const seguintes=(ym,g)=>g?Object.keys(D).filter(k=>k[0]==='m'&&k.slice(1)>ym).flatMap(k=>D[k].itens.filter(x=>x.g===g).map(x=>[k.slice(1),x])):[];
+// salva a edição de um lançamento e acerta as parcelas dos meses seguintes
+async function salvaEdicao(ym,it0,it){
+  const eraP=parc(it0),P=parc(it),muda=(it0.p||'')!==(it.p||'');let pairs=[[ym,it]],apagar=[],novas=0;
+  if(muda){apagar=seguintes(ym,it0.g).map(x=>x[1].id);apagar.forEach(dropItem);
+    if(P&&P.k<P.n){if(!it.g)it.g='p'+it.id;const f=futuras(ym,it);novas=f.length;pairs=pairs.concat(f)}}
+  else if(eraP&&it.g){const dv=Math.abs(it.v-it0.v)>0.1;
+    for(const[m,x]of seguintes(ym,it.g)){if(!parc(x))continue;const n={...x,o:it.o,c:it.c,v:dv?it.v:x.v};for(const f of['d','cat','deb'])if(it[f]!=null)n[f]=it[f];else delete n[f];
+      if((it0.sub||'')!==(it.sub||'')){const s=subSeg(it).sub;if(s)n.sub=s;else delete n.sub}
+      if(JSON.stringify(n)!==JSON.stringify(x))pairs.push([m,n])}}
+  await gridSave(pairs);
+  if(apagar.length)await delItems(apagar);
+  if(novas)toast(novas+(novas>1?' parcelas lançadas':' parcela lançada')+' nos meses seguintes');
 }
 async function trazerParcelas(){
   const pairs=[],ant=addM(cur,-1);let ord=1;
@@ -732,7 +755,7 @@ function editCell(inp){
   else if(f==='cat'){if(s)it.cat=it.t==='e'?recCode(s):s.toUpperCase();else delete it.cat}
   else if(f==='sub'){const u=s.toUpperCase();delete it.sub;delete it.deb;if(u==='DEB'&&it.t==='c')it.deb=1;else if(u)it.sub=u}
   if(JSON.stringify(it)===JSON.stringify(it0))return;
-  gridSave([[cur,it]]);
+  if(it.t==='c')salvaEdicao(cur,it0,it);else gridSave([[cur,it]]);
 }
 async function commitNew(tr,loud){
   if(tr._busy)return true;
@@ -749,7 +772,7 @@ async function commitNew(tr,loud){
   if(t==='c'&&o.p){const m=o.p.match(/^(\d+)\s*[|\/]\s*(\d+)$/),m1=o.p.match(/^(\d+)$/);if(m){k=+m[1];n=+m[2]}else if(m1)n=+m1[1]}
   n=Math.min(Math.max(n,1),48);k=Math.min(Math.max(k,1),n);
   const ord=Math.floor(Date.now()/1000),g=n>1?'g'+Date.now().toString(36):null,pairs=[];
-  for(let p=k;p<=n;p++){const it={...base,id:newId(),ordem:ord};if(g){it.g=g;it.p=p+'|'+n}pairs.push([addM(cur,p-k),it])}
+  for(let p=k;p<=n;p++){const it={...(p>k?subSeg(base):base),id:newId(),ordem:ord};if(g){it.g=g;it.p=p+'|'+n}pairs.push([addM(cur,p-k),it])}
   tr._busy=1;focusNext='n:'+key+':d';
   await gridSave(pairs);
   if(pairs.length>1)toast(pairs.length+' parcelas lançadas até '+ymLabel(pairs[pairs.length-1][0]));
@@ -950,14 +973,14 @@ $('frm').addEventListener('submit',async e=>{
       const{ym,i}=F.edit;const old=items(ym)[i];
       const nym=F.t==='c'?ym:ds.slice(0,7);
       const it={...base,id:old.id,ordem:old.ordem||0};if(old.p)it.p=old.p;if(old.g)it.g=old.g;
-      await saveItems([[nym,it]]);
+      if(it.t==='c'&&nym===ym)await salvaEdicao(ym,old,it);else await saveItems([[nym,it]]);
     }else{
       const n=F.t==='c'?Math.max(1,+$('fParc').value||1):1;
       const ym0=F.t==='c'?fatMonth(ds,base.c):ds.slice(0,7);
       const g=n>1?'g'+Date.now().toString(36):null;
       const ord=Math.floor(Date.now()/1000);const pairs=[];
       for(let p=1;p<=n;p++){
-        const ym=addM(ym0,p-1);const it={...base,id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),ordem:ord};
+        const ym=addM(ym0,p-1);const it={...(p>1?subSeg(base):base),id:newId(),ordem:ord};
         if(g){it.g=g;it.p=p+'|'+n}
         pairs.push([ym,it]);
       }
