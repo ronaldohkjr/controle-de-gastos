@@ -127,7 +127,7 @@ td.y{background:#ffff00}
 td.deb .cell{color:#b0124a;font-weight:700}
 tr.new td{background:#f3f9ef}tr.new .cell::placeholder{color:#8aa892;font-style:italic}
 tr.tot td{font-weight:700;padding:2px 6px;background:#f2f2f2;font-variant-numeric:tabular-nums}
-tr.tot td:first-child{text-align:start}tr.sd td{background:#e2efda;font-size:15px;padding-block:6px}
+td.di{position:relative}table.xl td.di .cell{padding-inline-end:31px}.wd{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:24px;text-align:start;font-size:11px;color:#777}.wd.fs{color:#b0124a;font-weight:700}tr.tot td:first-child{text-align:start}tr.sd td{background:#e2efda;font-size:15px;padding-block:6px}
 td.neg{color:#c00000}span.neg{color:#c00000;font-weight:700}td.pos{color:#00803c}
 .ok{color:#00803c;font-weight:700}
 .chip.mini{min-height:24px;padding:0 8px;font-size:12px}
@@ -482,10 +482,25 @@ function blocksFor(ym){
   return [...seen].sort((a,b)=>{const i=order.indexOf(a),j=order.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});
 }
 const cell=(k,val,cls='',attrs='')=>`<input class="cell ${cls}" data-k="${esc(k)}" value="${esc(val)}" ${attrs} autocomplete="off" spellcheck="false">`;
-const COLA=[34,138,82,90,46,62,24], COLC=[34,148,50,82,46,62,72,24];
+const COLA=[58,138,82,90,46,62,24], COLC=[58,148,50,82,46,62,72,24];
 const cols=w=>`<colgroup>${w.map(x=>`<col style="width:${x}px">`).join('')}</colgroup>`;
 const sumW=w=>w.reduce((a,b)=>a+b,0);
 // saldo da conta: parte do último saldo informado (D.saldos[conta][mês] = saldo no início do mês) e soma o que entrou e saiu
+// (dataCompra) data real do lançamento. No cartão, o mês da tela é o da fatura: a parcela k foi comprada k-1 faturas antes,
+// e o que passou do fechamento é do mês anterior ao da fatura.
+function dataCompra(it,ym){
+  if(!it.d)return null;let m=ym;
+  if(it.t==='c'){
+    const P=String(it.p||'').match(/^(\d+)\|(\d+)$/),k=P?+P[1]:1;
+    if(k>1){m=addM(ym,1-k);const o=items(m).find(x=>x.p==='1|'+P[2]&&x.d===it.d&&mesma(it,x));if(o)return dataCompra(o,m)}
+    const f=cfg().cartoes.find(x=>x.n===it.c)?.fecha||31;let ant=it.d>f;
+    // perto do fechamento: é da fatura passada se está marcado como 1ª quinzena ou se vem antes, na lista, dos dias pós-fechamento
+    if(!ant&&k===1&&it.d>=f-3&&it.d>=15)ant=/1$/.test(it.sub||'')||(it.id!=null&&items(ym).some(x=>x.t==='c'&&x.c===it.c&&!(+String(x.p||'').split('|')[0]>1)&&x.d>f&&(x.ordem||0)>(it.ordem||0)));
+    if(ant)m=addM(m,-1)}
+  const[y,mm]=m.split('-').map(Number),d=new Date(y,mm-1,it.d);return d.getMonth()===mm-1?d:null;
+}
+const SEM=['dom','seg','ter','qua','qui','sex','sáb'];
+const wdHtml=(it,ym)=>{const d=dataCompra(it,ym);return d?`<span class="wd${d.getDay()%6?'':' fs'}" title="${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}">${SEM[d.getDay()]}</span>`:'<span class="wd"></span>'};
 function saldoIni(conta,ym){
   const s=D.saldos?.[conta]||{},a=Object.keys(s).filter(k=>k<=ym).sort().pop();if(!a)return null;
   let v=s[a];for(let m=a;m<ym;m=addM(m,1))for(const it of items(m))if(it.c===conta)v+=it.t==='e'?it.v:it.t==='s'?-it.v:0;
@@ -507,11 +522,11 @@ function saldoRows(conta,g,r){
 function blkA(conta,l){
   const key='a|'+conta;let g=0,r=0;
   const rows=l.map(it=>{const gv=it.t==='s'?it.v:0,rv=it.t==='e'?it.v:0;g+=gv;r+=rv;const id=it.id;
-    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td class="${gv&&(it.cat||it.sub)?'y':''}">${cell('e:'+id+':g',fv(gv),'n','inputmode="decimal" aria-label="Gasto"')}</td><td class="${rv&&it.cat?'y':''}">${cell('e:'+id+':r',fv(rv),'n','inputmode="decimal" aria-label="Recebimento"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Categoria"')}</td><td>${cell('e:'+id+':sub',subVer(it),'c','list="dlSub" aria-label="Grupo"'+subDica(it))}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
+    return `<tr><td class="di">${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}${wdHtml(it,cur)}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td class="${gv&&(it.cat||it.sub)?'y':''}">${cell('e:'+id+':g',fv(gv),'n','inputmode="decimal" aria-label="Gasto"')}</td><td class="${rv&&it.cat?'y':''}">${cell('e:'+id+':r',fv(rv),'n','inputmode="decimal" aria-label="Recebimento"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Categoria"')}</td><td>${cell('e:'+id+':sub',subVer(it),'c','list="dlSub" aria-label="Grupo"'+subDica(it))}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
   const nk='n:'+key+':';
   return `<section class="blk"><table class="xl" style="width:${sumW(COLA)}px">${cols(COLA)}<caption>${esc(conta.toUpperCase())}</caption>
    <thead><tr><th>DATA</th><th>OBS</th><th class="g">GASTO</th><th class="r">RECEBIMENTO</th><th>CAT</th><th>SUB</th><th></th></tr></thead><tbody>${rows}
-   <tr class="new" data-new="${esc(key)}"><td>${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia do novo lançamento"')}</td><td>${cell(nk+'o','','','list="dlDesc" placeholder="novo lançamento…" aria-label="Descrição do novo lançamento"')}</td><td>${cell(nk+'g','','n','inputmode="decimal" aria-label="Gasto do novo lançamento"')}</td><td>${cell(nk+'r','','n','inputmode="decimal" aria-label="Recebimento do novo lançamento"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Categoria do novo lançamento"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo do novo lançamento"')}</td><td></td></tr>
+   <tr class="new" data-new="${esc(key)}"><td class="di">${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia do novo lançamento"')}<span class="wd"></span></td><td>${cell(nk+'o','','','list="dlDesc" placeholder="novo lançamento…" aria-label="Descrição do novo lançamento"')}</td><td>${cell(nk+'g','','n','inputmode="decimal" aria-label="Gasto do novo lançamento"')}</td><td>${cell(nk+'r','','n','inputmode="decimal" aria-label="Recebimento do novo lançamento"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Categoria do novo lançamento"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo do novo lançamento"')}</td><td></td></tr>
    <tr class="tot"><td colspan="2">TOTAL</td><td class="neg">${fv(g)}</td><td class="pos">${fv(r)}</td><td colspan="3"></td></tr>${saldoRows(conta,g,r)}</tbody></table></section>`;
 }
 const CARD0='Nubank';
@@ -521,11 +536,11 @@ function cardName(s){s=(s||'').trim();if(!s)return CARD0;const l=s.toLowerCase()
 function blkC(l){
   const key='c|*';let tot=0,deb=0;const per={};
   const rows=l.map(it=>{tot+=it.v;if(it.deb)deb+=it.v;per[it.c]=(per[it.c]||0)+it.v;const id=it.id;
-    return `<tr><td>${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td>${cell('e:'+id+':p',it.p||'','c','aria-label="Parcela"')}</td><td class="${it.v&&(it.cat||it.sub||it.deb)?'y':''}">${cell('e:'+id+':v',fv(it.v),'n','inputmode="decimal" aria-label="Valor"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Tipo"')}</td><td class="${it.deb?'deb':''}">${cell('e:'+id+':sub',it.deb?'DEB':subVer(it),'c','list="dlSub" aria-label="Grupo (DEB = '+esc(p2())+')"'+subDica(it))}</td><td class="${it.c===CARD0?'cn':'co'}">${cell('e:'+id+':c',it.c,'cc','list="dlCards" aria-label="Cartão"')}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
+    return `<tr><td class="di">${cell('e:'+id+':d',it.d??'','n','inputmode="numeric" aria-label="Dia"')}${wdHtml(it,cur)}</td><td>${cell('e:'+id+':o',it.o,'','list="dlDesc" aria-label="Descrição"')}</td><td>${cell('e:'+id+':p',it.p||'','c','aria-label="Parcela"')}</td><td class="${it.v&&(it.cat||it.sub||it.deb)?'y':''}">${cell('e:'+id+':v',fv(it.v),'n','inputmode="decimal" aria-label="Valor"')}</td><td>${cell('e:'+id+':cat',it.cat||'','c','list="dlCat" aria-label="Tipo"')}</td><td class="${it.deb?'deb':''}">${cell('e:'+id+':sub',it.deb?'DEB':subVer(it),'c','list="dlSub" aria-label="Grupo (DEB = '+esc(p2())+')"'+subDica(it))}</td><td class="${it.c===CARD0?'cn':'co'}">${cell('e:'+id+':c',it.c,'cc','list="dlCards" aria-label="Cartão"')}</td><td><button class="ed" data-ed="${esc(id)}" aria-label="Mais opções" title="Mais opções / excluir">⋯</button></td></tr>`}).join('');
   const nk='n:'+key+':';const ks=Object.keys(per).filter(k=>Math.abs(per[k])>=0.005).sort((a,b)=>(a===CARD0?-1:b===CARD0?1:a.localeCompare(b)));
   return `<section class="blk"><table class="xl" style="width:${sumW(COLC)}px">${cols(COLC)}<caption>CARTÃO <span class="hint">em branco = ${CARD0}</span></caption>
    <thead><tr><th>DIA</th><th>OBS</th><th>PARCELA</th><th>VALOR</th><th>TIPO</th><th>SUB</th><th>CARTÃO</th><th></th></tr></thead><tbody>${rows}
-   <tr class="new" data-new="${esc(key)}"><td>${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia da nova compra"')}</td><td>${cell(nk+'o','','','list="dlDesc" placeholder="nova compra…" aria-label="Descrição da nova compra"')}</td><td>${cell(nk+'p','','c','placeholder="1|10" aria-label="Parcelas da nova compra"')}</td><td>${cell(nk+'v','','n','inputmode="decimal" aria-label="Valor da nova compra"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Tipo da nova compra"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo da nova compra"')}</td><td>${cell(nk+'c','','cc','list="dlCards" placeholder="'+CARD0+'" aria-label="Cartão da nova compra (em branco = '+CARD0+')"')}</td><td></td></tr>
+   <tr class="new" data-new="${esc(key)}"><td class="di">${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia da nova compra"')}<span class="wd"></span></td><td>${cell(nk+'o','','','list="dlDesc" placeholder="nova compra…" aria-label="Descrição da nova compra"')}</td><td>${cell(nk+'p','','c','placeholder="1|10" aria-label="Parcelas da nova compra"')}</td><td>${cell(nk+'v','','n','inputmode="decimal" aria-label="Valor da nova compra"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Tipo da nova compra"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo da nova compra"')}</td><td>${cell(nk+'c','','cc','list="dlCards" placeholder="'+CARD0+'" aria-label="Cartão da nova compra (em branco = '+CARD0+')"')}</td><td></td></tr>
    <tr class="tot"><td colspan="3">TOTAL CARTÕES</td><td class="neg">${fv(tot)}</td><td colspan="4"></td></tr>
    ${ks.length>1?ks.map(k=>`<tr class="tot"><td colspan="3" style="font-weight:500">${esc(k.toUpperCase())}</td><td style="font-weight:500">${fv(per[k])}</td><td colspan="4"></td></tr>`).join(''):''}
    ${deb?`<tr class="tot"><td colspan="3">${esc(p2().toUpperCase())} (DEB)</td><td>${fv(deb)}</td><td colspan="4"></td></tr><tr class="tot"><td colspan="3">MEU</td><td>${fv(tot-deb)}</td><td colspan="4"></td></tr>`:''}</tbody></table></section>`;
@@ -1138,7 +1153,8 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(b.dataset.ty){const n=+b.dataset.ty;if(view==='anos'){yearSel+=n}else cur=addM(cur,12*n);render()}
   else if(b.dataset.tv){if(b.dataset.tv==='anos')yearSel=+cur.slice(0,4);if(location.hash==='#'+b.dataset.tv)render();else location.hash=b.dataset.tv}
 });
-$('main').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;clearTimeout(window._qt);window._qt=setTimeout(render,250)}});
+$('main').addEventListener('input',e=>{const di=e.target.closest?.('td.di');if(di){const tr=di.closest('tr'),v=f=>[...tr.querySelectorAll('.cell')].find(x=>kParts(x.dataset.k).f===f)?.value||'',car=!!tr.querySelector('[data-k$=":v"]'),n=parseInt(e.target.value,10);di.querySelector('.wd').outerHTML=wdHtml({t:car?'c':'s',c:car?cardName(v('c')):'',d:n>=1&&n<=31?n:0,p:v('p').replace('/','|'),o:v('o'),sub:v('sub').toUpperCase()},cur)}
+  if(e.target.id==='q'){q=e.target.value;clearTimeout(window._qt);window._qt=setTimeout(render,250)}});
 function route(){const h=location.hash.slice(1);view=['mes','anos','patrimonio','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
 addEventListener('hashchange',route);
 addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft'&&(view==='mes'||view==='fixas')){cur=addM(cur,-1);render()}if(e.key==='ArrowRight'&&(view==='mes'||view==='fixas')){cur=addM(cur,1);render()}});
