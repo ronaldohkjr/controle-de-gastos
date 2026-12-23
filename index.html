@@ -147,7 +147,7 @@ table.xl:not(.sum) .cell{padding:1px 4px}
 td.cn .cell{color:#999}td.co .cell{color:#000;font-weight:700;background:#fde9d9}
 .xtot b{white-space:nowrap}
 /* antecipar parcelas */
-#dlgAnt{width:min(720px,calc(100vw - 20px))}
+#dlgAnt,#dlgInv,#dlgSal{width:min(720px,calc(100vw - 20px))}#iNovo[hidden],#iHist[hidden]{display:none}.ihs table{width:100%}#iLin input{min-height:32px;width:100%;text-align:end}
 .al{display:grid;gap:0;border:1px solid var(--line);border-radius:8px;max-height:46dvh;overflow:auto}
 .ai{border-bottom:1px solid var(--line);padding:4px 12px}.ai:last-child{border:0}.ai.on{background:#f3f9ef;color:#000}
 .ah{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600;cursor:pointer}.ah input{width:22px;height:22px;min-height:0;flex:none}
@@ -223,10 +223,19 @@ tr.sec .chip{margin-inline-start:8px}
 
 <dialog id="dlgInv"><form id="frmI" method="dialog">
  <h3 id="iTitle">Investimento</h3>
- <label>Nome<input id="iNome" required></label>
- <div class="two"><label>Saldo atual<input id="iSaldo" inputmode="decimal" required></label><label>Taxa<input id="iTaxa" placeholder="ex.: 100% CDI"></label></div>
- <label>Data do saldo<input type="date" id="iData" required></label>
+ <div class="two"><label>Nome<input id="iNome" required></label><label>Taxa<input id="iTaxa" placeholder="ex.: 100% CDI"></label></div>
+ <div class="two" id="iNovo"><label>Data da aplicação<input type="date" id="iData"></label><label>Valor aplicado<input id="iAplic" inputmode="decimal"></label></div>
+ <div id="iHist"><p class="hint" style="margin:0 0 6px">Histórico: corrija aqui se algum saldo ou resgate estiver errado. Resgate é com sinal de menos.</p><div class="al ihs"><table class="xl sum"><thead><tr><th>DATA</th><th>SALDO</th><th>APORTE / RESGATE</th><th>RENDEU</th><th></th></tr></thead><tbody id="iLin"></tbody></table></div></div>
+ <p class="hint" id="iMsg" role="status" style="margin:0"></p>
  <div class="acts"><button type="button" class="btn r" id="iDel">Excluir</button><button type="button" class="btn g" id="iCancel">Cancelar</button><button class="btn">Salvar</button></div>
+</form></dialog>
+<dialog id="dlgSal"><form id="frmS" method="dialog">
+ <h3>Atualizar saldos</h3>
+ <p class="hint" style="margin:0">Digite o saldo que o banco mostra hoje. Se você aplicou ou resgatou, anote também: assim isso não conta como rendimento. O que ficar em branco não muda.</p>
+ <label>Data<input type="date" id="sData" required></label>
+ <div class="al" id="sLista"></div>
+ <p class="hint" id="sMsg" role="status" style="margin:0"></p>
+ <div class="acts"><button type="button" class="btn g" id="sCancel">Cancelar</button><button class="btn">Salvar</button></div>
 </form></dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
@@ -418,10 +427,10 @@ function buildSuggest(){
 
 // ---------- views ----------
 function renderTabs(){
-  const y=view==='anos'?yearSel:+cur.slice(0,4);
+  const y=view==='anos'||view==='invest'?yearSel:+cur.slice(0,4);
   let h=`<button class="ar ya" data-ty="-1" aria-label="Ano anterior" title="Ano anterior">◂</button>${view==='mes'?'<button class="ar" data-tn="-1" aria-label="Mês anterior" title="Mês anterior">◂</button>':''}<span class="yr">${y}</span>${view==='mes'?'<button class="ar" data-tn="1" aria-label="Próximo mês" title="Próximo mês">▸</button>':''}<button class="ar yp" data-ty="1" aria-label="Próximo ano" title="Próximo ano">▸</button>`;
   h+=MES.map((m,i)=>{const ym=y+'-'+pad(i+1);return`<button data-tm="${ym}" class="${view==='mes'&&cur===ym?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`}).join('');
-  h+=`<span class="gap"></span>`+[['anos','Final'],['patrimonio','Patrimônio'],['busca','Busca']].map(([v,n])=>`<button data-tv="${v}" class="${view===v?'on':''}">${n}</button>`).join('');
+  h+=`<span class="gap"></span>`+[['anos','Final'],['invest','Investimentos'],['patrimonio','Patrimônio'],['busca','Busca']].map(([v,n])=>`<button data-tv="${v}" class="${view===v?'on':''}">${n}</button>`).join('');
   const T=$('tabs'),sl=T.scrollLeft;T.innerHTML=h;T.scrollLeft=sl;
   const on=T.querySelector('.on');if(on&&(on.offsetLeft<T.scrollLeft||on.offsetLeft+on.offsetWidth>T.scrollLeft+T.clientWidth))T.scrollLeft=on.offsetLeft-60;
 }
@@ -433,6 +442,7 @@ function render(){
   const m=$('main');
   if(view==='mes')m.innerHTML=vMes();
   else if(view==='anos')m.innerHTML=vAnos();
+  else if(view==='invest'){m.innerHTML=vInv();drawLines()}
   else if(view==='patrimonio'){m.innerHTML=vPat();drawLines()}
   else if(view==='busca'){m.innerHTML=vBusca();const s=$('q');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
   else if(view==='conta')m.innerHTML=vConta();
@@ -922,6 +932,47 @@ function vAnos(){
 }
 
 let lines=[];
+// ---------- investimentos ----------
+// serie: [data, saldo, movimento]. Movimento = aporte (+) ou resgate (-) desde a data anterior; o que sobra da diferença é rendimento.
+let invZero=false;
+function invLinhas(x){let p=0,first=true;
+  return[...(x.serie||[])].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([d,v,m])=>{
+    // primeiro saldo sem aporte informado é ponto de partida, não rendimento
+    const mv=m??(p===0?v:0),ini=first&&m==null,o={d,v,m:ini?0:mv,r:ini?0:r2(v-p-mv),base:p||Math.max(mv,0)};p=v;first=false;return o})}
+const invBase=(x,d)=>invLinhas(x).filter(l=>l.d<=d).pop()?.v||0;
+const fd=d=>d?d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(2,4):'';
+const pct=(r,b)=>b>0&&r?nf2.format(r/b*100)+'%':'';
+const cR=v=>v<0?'neg':'pos';
+function vInv(){
+  const I=D.invest?.lista||[],Y=String(yearSel),T=I.map(x=>({x,L:invLinhas(x)}));
+  const viva=T.filter(t=>t.x.saldo>0),mort=T.filter(t=>!(t.x.saldo>0)),show=[...viva.sort((a,b)=>b.x.saldo-a.x.saldo),...(invZero?mort:[])];
+  const soma=(L,f)=>r2(L.filter(f).reduce((a,l)=>a+l.r,0)),tot=r2(I.reduce((a,x)=>a+(x.saldo||0),0));
+  const mes=Array.from({length:12},(_,i)=>Y+'-'+pad(i+1)),doAno=T.filter(t=>t.L.some(l=>l.d.startsWith(Y)&&(l.v||l.m||l.r)));
+  const rm=(t,m)=>soma(t.L,l=>l.d.startsWith(m)),ra=t=>soma(t.L,l=>l.d.startsWith(Y));
+  const fim=(t,m)=>t.L.filter(l=>l.d.slice(0,7)<=m).pop()?.v||0,tem=m=>T.some(t=>t.L.some(l=>l.d.startsWith(m)));
+  const ms=mes.filter(tem),R=ms.map(m=>r2(T.reduce((a,t)=>a+rm(t,m),0))),S_=ms.map(m=>r2(T.reduce((a,t)=>a+fim(t,m),0)));
+  const M=ms.map(m=>r2(T.reduce((a,t)=>a+t.L.filter(l=>l.d.startsWith(m)).reduce((b,l)=>b+l.m,0),0)));
+  const ano=r2(R.reduce((a,v)=>a+v,0)),ult=T.flatMap(t=>t.L.map(l=>l.d)).sort().pop();
+  const pts=[...new Set(T.flatMap(t=>t.L.map(l=>l.d.slice(0,7))))].sort().map(m=>[m,r2(T.reduce((a,t)=>a+fim(t,m),0))]);
+  lines=[{id:'svgInv',pts,col:'var(--em)'}];
+  const cab=m=>MS[+m.slice(5)-1].toUpperCase();
+  return `<section class="hero xhero"><div class="xtop"><div class="mnav"><h2>Investimentos</h2></div>
+   <div class="xtot"><div><span>Investido hoje</span><b>${brl(tot)}</b></div><div><span>Rendeu em ${Y}</span><b class="${cR(ano)}">${brl(ano)}</b></div>${ms.length?`<div><span>Média por mês</span><b>${brl(ano/ms.length)}</b></div>`:''}<div><span>Última atualização</span><b>${fd(ult)||'-'}</b></div></div></div></section>
+   <div class="blocks" style="padding-bottom:0"><button class="btn" id="invAtu" ${viva.length?'':'disabled'}>Atualizar saldos</button><button class="chip" id="newInv">+ Investimento</button></div>
+   <div class="blocks"><section class="blk"><table class="xl sum"><caption>QUANTO TENHO <span class="hint cu">% = parte do total</span></caption><thead><tr><th>INVESTIMENTO</th><th class="cu">TAXA</th><th>SALDO</th><th class="cu">%</th><th>RENDEU EM ${Y}</th><th></th></tr></thead><tbody>
+   ${show.map(({x,L})=>`<tr><th class="lh">${esc(x.nome)}</th><td class="cu" style="text-align:start">${esc(x.taxa||'')}</td><td><b>${fv(x.saldo)||'0,00'}</b></td><td class="cu">${pct(x.saldo,tot)}</td><td class="${cR(ra({L}))}">${fv(ra({L}))}</td><td><button class="ed" data-inv="${esc(x.id)}" aria-label="Editar ${esc(x.nome)}" title="Editar e ver o histórico">⋯</button></td></tr>`).join('')}
+   ${mort.length?`<tr><td style="text-align:start"><button class="chip mini" id="invZ">${invZero?'Esconder':'Mostrar'} ${mort.length} sem saldo</button></td><td class="cu"></td><td></td><td class="cu"></td><td>${invZero?'':fv(r2(mort.reduce((a,t)=>a+ra(t),0)))}</td><td></td></tr>`:''}
+   <tr class="tot"><td>TOTAL</td><td class="cu"></td><td>${fv(tot)}</td><td class="cu"></td><td class="${cR(ano)}">${fv(ano)}</td><td></td></tr></tbody></table></section>
+   <section class="blk"><table class="xl sum"><caption>QUANTO RENDEU EM ${Y} <span class="hint">sem contar aportes e resgates</span></caption>
+   ${ms.length?`<thead><tr><th>INVESTIMENTO</th>${ms.map(m=>`<th>${cab(m)}</th>`).join('')}<th>TOTAL</th></tr></thead><tbody>
+   ${doAno.map(t=>`<tr><th class="lh">${esc(t.x.nome)}</th>${ms.map(m=>{const v=rm(t,m);return`<td class="${v<0?'neg':''}">${fv(v)}</td>`}).join('')}<td class="${cR(ra(t))}"><b>${fv(ra(t))}</b></td></tr>`).join('')}
+   <tr class="tot"><td>RENDEU</td>${R.map(v=>`<td class="${cR(v)}">${fv(v)}</td>`).join('')}<td class="${cR(ano)}">${fv(ano)}</td></tr>
+   <tr class="tot"><td>RENDEU %</td>${R.map((v,i)=>`<td>${pct(v,r2(S_[i]-v))}</td>`).join('')}<td></td></tr>
+   <tr class="tot"><td>APORTE / RESGATE</td>${M.map(v=>`<td class="${v<0?'neg':''}">${fv(v)}</td>`).join('')}<td>${fv(r2(M.reduce((a,v)=>a+v,0)))}</td></tr>
+   <tr class="tot sd"><td>SALDO</td>${S_.map(v=>`<td>${fv(v)}</td>`).join('')}<td></td></tr></tbody>`:`<tbody><tr><td style="padding:14px">Nenhum saldo anotado em ${Y}.</td></tr></tbody>`}</table></section></div>
+   <div class="wrap"><h2>Evolução do total investido</h2><svg class="line" id="svgInv"></svg></div>`;
+}
+
 function vPat(){
   const I=D.invest?.lista||[];const R=D.renda?.lista||[];const RC=D.receber?.lista||[];
   const tot=I.reduce((a,x)=>a+(x.saldo||0),0);
@@ -933,10 +984,7 @@ function vPat(){
   return `<section class="hero"><div class="wrap"><h2 style="font-size:34px">Patrimônio</h2>
    <div class="kpis"><div class="kpi"><span>Investido hoje</span><b>${k(tot)}</b></div><div class="kpi"><span>A receber</span><b>${k(RC.reduce((a,x)=>a+x.valor-(x.pago||0),0))}</b></div><div class="kpi"><span>Último salário líquido</span><b>${k(last?.liq||0)}</b><small>${last?ymLabel(last.mes):''}</small></div></div></div></section>
    <div class="wrap"><h2>Evolução do patrimônio</h2><svg class="line" id="svgPat"></svg><p class="hint">Valores da coluna Patrimônio/Bruto da sua aba Final. A queda de mar–jun/2023 está assim na planilha.</p>
-   <div class="grid2"><div><h2>Investimentos</h2>
-   ${I.filter(x=>x.saldo).map(x=>`<button class="row" data-inv="${esc(x.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span class="o">${esc(x.nome)}<small>${esc(x.taxa)}</small></span><span class="v">${brl(x.saldo)}</span></button>`).join('')}
-   <div class="acts" style="margin-top:10px">${I.some(x=>!x.saldo)?`<span class="hint" style="margin-right:auto">${I.filter(x=>!x.saldo).length} zerados ocultos</span>`:''}<button class="chip" id="newInv">+ Investimento</button></div>
-   <h2>A receber</h2>${RC.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span class="o">${esc(x.nome)}<small>${esc(x.data)}</small></span><span class="v">${brl(x.valor-(x.pago||0))}</span></div>`).join('')}</div>
+   <div class="grid2"><div><h2>A receber</h2>${RC.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span class="o">${esc(x.nome)}<small>${esc(x.data)}</small></span><span class="v">${brl(x.valor-(x.pago||0))}</span></div>`).join('')}</div>
    <div><h2>Renda</h2><svg class="line" id="svgRenda"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div>
    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Mês</th><th>Líquido</th><th>Bruto</th><th>Base</th></tr></thead><tbody>${R.slice(-12).reverse().map(r=>`<tr><td>${esc(MS[+r.mes.slice(5)-1]+'/'+r.mes.slice(2,4))}</td><td>${brl(r.liq)}</td><td>${brl(r.bruto)}</td><td>${brl(r.base)}</td></tr>`).join('')}</tbody></table></div></div></div></div>`;
 }
@@ -1093,14 +1141,46 @@ async function lancarFixa(id){
 }
 
 // invest
-let IV=null;
-function openInv(x){IV=x;$('iTitle').textContent=x?'Atualizar investimento':'Novo investimento';$('iNome').value=x?.nome||'';$('iSaldo').value=x?String(x.saldo).replace('.',','):'';$('iTaxa').value=x?.taxa||'';$('iData').value=ymOf(today)+'-'+pad(today.getDate());$('iDel').hidden=!x;$('dlgInv').showModal()}
+let IV=null,IL=[];
+const hojeISO=()=>ymOf(today)+'-'+pad(today.getDate());
+const invFecha=x=>{x.serie.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);x.saldo=x.serie.length?x.serie[x.serie.length-1][1]:0};
+async function invSalva(doc){const antes=D.invest;D.invest=doc;render();try{await save('invest',doc)}catch(e){D.invest=antes;render()}}
+function ilPinta(){const L=invLinhas({serie:IL.map(l=>[...l.s])});
+  $('iLin').querySelectorAll('tr').forEach(tr=>{const s=IL[tr.dataset.i]?.s,l=L.find(x=>x.d===s[0]),c=tr.querySelector('.ir');c.textContent=l?fv(l.r):'';c.className='ir '+cR(l?.r||0)})}
+function ilTab(){IL.sort((a,b)=>a.s[0]<b.s[0]?1:-1);
+  $('iLin').innerHTML=IL.map((l,i)=>`<tr data-i="${i}"><td>${fd(l.s[0])}</td><td><input class="cell n" data-if="1" inputmode="decimal" aria-label="Saldo em ${fd(l.s[0])}" value="${fv(l.s[1])||'0,00'}"></td><td><input class="cell n" data-if="2" aria-label="Aporte ou resgate em ${fd(l.s[0])}" value="${fv(l.s[2]||0)}"></td><td class="ir"></td><td><button type="button" class="ed" data-ix="${i}" aria-label="Apagar ${fd(l.s[0])}" title="Apagar esta data">×</button></td></tr>`).join('');ilPinta()}
+function openInv(x){IV=x||null;$('iTitle').textContent=x?x.nome:'Novo investimento';$('iNome').value=x?.nome||'';$('iTaxa').value=x?.taxa||'';$('iData').value=hojeISO();$('iAplic').value='';$('iMsg').textContent='';
+  $('iNovo').hidden=!!x;$('iHist').hidden=!x;$('iDel').hidden=!x;$('iAplic').required=$('iData').required=!x;IL=x?(x.serie||[]).map(s=>({s:[...s]})):[];ilTab();$('dlgInv').showModal()}
 $('iCancel').onclick=()=>$('dlgInv').close();
-$('frmI').addEventListener('submit',async e=>{e.preventDefault();const doc=structuredClone(D.invest||{lista:[]});const s=parseV($('iSaldo').value)||0;const dt=$('iData').value;
-  let x=IV?doc.lista.find(y=>y.id===IV.id):null;if(!x){x={id:'i'+Date.now().toString(36),inicio:dt,aplicado:s,serie:[]};doc.lista.push(x)}
-  Object.assign(x,{nome:$('iNome').value.trim(),taxa:$('iTaxa').value.trim(),saldo:s});x.serie=[...(x.serie||[]),[dt,s]];
-  $('dlgInv').close();D.invest=doc;render();await save('invest',doc)});
-$('iDel').onclick=async()=>{const doc=structuredClone(D.invest);doc.lista=doc.lista.filter(y=>y.id!==IV.id);$('dlgInv').close();D.invest=doc;render();await save('invest',doc)};
+$('iLin').addEventListener('input',e=>{const i=e.target.closest('tr')?.dataset.i,f=+e.target.dataset.if;if(!f)return;const t=e.target.value.trim(),v=t?parseV(t):0;IL[i].bad=isNaN(v);if(!isNaN(v)){if(f===2&&!v)IL[i].s.length=IL[i].s[2]==null?2:3;if(f===2&&(v||IL[i].s.length>2))IL[i].s[2]=v;if(f===1)IL[i].s[1]=v}ilPinta()});
+$('iLin').addEventListener('click',e=>{const i=e.target.closest('[data-ix]')?.dataset.ix;if(i==null)return;IL.splice(+i,1);ilTab()});
+$('frmI').addEventListener('submit',async e=>{e.preventDefault();const doc=structuredClone(D.invest||{lista:[]}),val={nome:$('iNome').value.trim(),taxa:$('iTaxa').value.trim()};
+  if(IV){if(IL.some(l=>l.bad)){$('iMsg').textContent='Há um valor inválido no histórico.';return}
+    const x=doc.lista.find(y=>y.id===IV.id);Object.assign(x,val);x.serie=IL.map(l=>l.s);invFecha(x)}
+  else{const a=parseV($('iAplic').value),d=$('iData').value;if(!(a>0)){$('iMsg').textContent='Digite o valor aplicado.';return}
+    doc.lista.push({id:'i'+Date.now().toString(36),...val,inicio:d,aplicado:a,saldo:a,serie:[[d,a,a]]})}
+  $('dlgInv').close();await invSalva(doc)});
+$('iDel').onclick=async()=>{if(!confirm('Excluir “'+IV.nome+'” e todo o histórico dele?'))return;const doc=structuredClone(D.invest);doc.lista=doc.lista.filter(y=>y.id!==IV.id);$('dlgInv').close();await invSalva(doc)};
+// atualizar vários saldos de uma vez
+const salLe=el=>{const q=f=>el.querySelector(`[data-sf="${f}"]`).value.trim(),s=q('s'),m=q('m');return{s:s?parseV(s):null,m:m?parseV(m):0,vazio:!s&&!m}};
+function salPinta(){const d=$('sData').value;$('sLista').querySelectorAll('.ai').forEach(el=>{const x=D.invest.lista.find(y=>y.id===el.dataset.id),b=invBase(x,d),{s,m,vazio}=salLe(el),o=el.querySelector('b');
+  el.querySelector('small').textContent='tinha '+brl(b);el.classList.toggle('on',!vazio);
+  if(vazio||isNaN(m)||(s!=null&&isNaN(s))||s==null){o.textContent='';return}
+  const r=r2(s-b-m);o.className=cR(r);o.textContent=(r<0?'':'+')+(fv(r)||'0,00')+(pct(r,b)?' · '+pct(r,b):'')})}
+function openSal(){$('sData').value=hojeISO();$('sMsg').textContent='';
+  $('sLista').innerHTML=D.invest.lista.filter(x=>x.saldo>0).sort((a,b)=>b.saldo-a.saldo).map(x=>`<div class="ai" data-id="${esc(x.id)}"><div class="ah" style="cursor:default"><span>${esc(x.nome)}<small></small></span><b></b></div>
+   <div class="ax" style="grid-template-columns:1fr 1fr;padding-inline-start:0"><label>Saldo de hoje<input inputmode="decimal" data-sf="s"></label><label>Aplicou (+) ou resgatou (−)<input data-sf="m" placeholder="0,00"></label></div></div>`).join('');
+  salPinta();$('dlgSal').showModal()}
+$('sCancel').onclick=()=>$('dlgSal').close();
+$('frmS').addEventListener('input',()=>{$('sMsg').textContent='';salPinta()});
+$('frmS').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.sf){e.preventDefault();const a=[...$('sLista').querySelectorAll('[data-sf="s"]')],i=a.indexOf(e.target.closest('.ai').querySelector('[data-sf="s"]'));(a[i+1]||$('frmS').querySelector('.btn:not(.g)')).focus()}});
+$('frmS').addEventListener('submit',async e=>{e.preventDefault();const d=$('sData').value,doc=structuredClone(D.invest);let n=0;
+  for(const el of $('sLista').querySelectorAll('.ai')){const x=doc.lista.find(y=>y.id===el.dataset.id),{s,m,vazio}=salLe(el);if(vazio)continue;
+    if(s==null||!(s>=0)||isNaN(m)){$('sMsg').textContent=`Confira “${x.nome}”: falta o saldo de hoje ou há um valor inválido.`;return}
+    // mesma data: soma o movimento ao que já estava anotado
+    const o=x.serie.find(l=>l[0]===d);if(o){o[1]=s;if(m)o[2]=r2((o[2]||0)+m)}else x.serie.push(m?[d,s,m]:[d,s]);invFecha(x);n++}
+  if(!n){$('sMsg').textContent='Digite pelo menos um saldo.';return}
+  $('dlgSal').close();await invSalva(doc);toast(n+(n>1?' saldos atualizados':' saldo atualizado'))});
 
 // ---------- events ----------
 $('fab').onclick=()=>openForm(null);
@@ -1127,6 +1207,8 @@ $('main').addEventListener('click',async e=>{
   else if(b.dataset.tg){if(b.dataset.tg==='pagas')verPagas=!verPagas;else if(b.dataset.tg==='zero')verZero=!verZero;else hist12=!hist12;render()}
   else if(b.dataset.hb){extraBlk.delete(b.dataset.hb);render()}
   else if(b.id==='newInv')openInv(null);
+  else if(b.id==='invAtu')openSal();
+  else if(b.id==='invZ'){invZero=!invZero;render()}
   else if(b.id==='sair'){await sb.auth.signOut();location.hash=''}
   else if(b.id==='salvarP2'){const c=structuredClone(cfg());c.pessoa2=$('cfgP2').value.trim();D.cfg=c;await save('cfg',c);toast('Nome salvo')}
   else if(b.id==='bkDown'){const L=[];for(const k of Object.keys(D).filter(x=>x[0]==='m').sort())for(const x of D[k].itens)L.push({...x,mes:D[k].mes});
@@ -1159,12 +1241,12 @@ $('main').addEventListener('focusout',e=>{const t=e.target;if(!t.classList?.cont
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.tm){cur=b.dataset.tm;if(view!=='mes')location.hash='mes';else{render();scrollTo(0,0)}}
   else if(b.dataset.tn){cur=addM(cur,+b.dataset.tn);catSel=null;render();scrollTo(0,0)}
-  else if(b.dataset.ty){const n=+b.dataset.ty;if(view==='anos'){yearSel+=n}else cur=addM(cur,12*n);render()}
-  else if(b.dataset.tv){if(b.dataset.tv==='anos')yearSel=+cur.slice(0,4);if(location.hash==='#'+b.dataset.tv)render();else location.hash=b.dataset.tv}
+  else if(b.dataset.ty){const n=+b.dataset.ty;if(view==='anos'||view==='invest'){yearSel+=n}else cur=addM(cur,12*n);render()}
+  else if(b.dataset.tv){if(b.dataset.tv==='anos'||b.dataset.tv==='invest')yearSel=+cur.slice(0,4);if(location.hash==='#'+b.dataset.tv)render();else location.hash=b.dataset.tv}
 });
 $('main').addEventListener('input',e=>{const di=e.target.closest?.('td.di');if(di){const tr=di.closest('tr'),v=f=>[...tr.querySelectorAll('.cell')].find(x=>kParts(x.dataset.k).f===f)?.value||'',car=!!tr.querySelector('[data-k$=":v"]'),n=parseInt(e.target.value,10);di.querySelector('.wd').outerHTML=wdHtml({t:car?'c':'s',c:car?cardName(v('c')):'',d:n>=1&&n<=31?n:0,p:v('p').replace('/','|'),o:v('o'),sub:v('sub').toUpperCase()},cur)}
   if(e.target.id==='q'){q=e.target.value;clearTimeout(window._qt);window._qt=setTimeout(render,250)}});
-function route(){const h=location.hash.slice(1);view=['mes','anos','patrimonio','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
+function route(){const h=location.hash.slice(1);view=['mes','anos','invest','patrimonio','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
 addEventListener('hashchange',route);
 addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft'&&(view==='mes'||view==='fixas')){cur=addM(cur,-1);render()}if(e.key==='ArrowRight'&&(view==='mes'||view==='fixas')){cur=addM(cur,1);render()}});
 addEventListener('claude:export',e=>e.detail.setRows('#main',items(cur).map(it=>({Dia:String(it.d??''),Conta:it.c,Descrição:it.o,Valor:brl(it.v),Tipo:{s:'Gasto',e:'Recebimento',c:'Cartão'}[it.t],Categoria:catName(it.cat),Grupo:it.sub||'',Parcela:it.p||''}))));
