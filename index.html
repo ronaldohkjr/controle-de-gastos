@@ -987,9 +987,9 @@ function vAnos(){
   const rows=years.map(y=>{const s=yearSums(y);return{y,...s}});
   return `<section class="hero"><div class="wrap"><div class="mnav"><button class="ib" data-y="-1" aria-label="Ano anterior">‹</button><h2>${yearSel}</h2><button class="ib" data-y="1" aria-label="Próximo ano">›</button></div>
    <div class="kpis"><div class="kpi"><span>Saiu</span><b>${k(Y.g)}</b><small>média ${brl(Y.n?Y.g/Y.n:0)}/mês</small></div><div class="kpi"><span>Entrou</span><b>${k(Y.r)}</b></div><div class="kpi"><span>Saldo do ano</span><b style="color:${Y.r-Y.g<0?'var(--red)':'inherit'}">${k(Y.r-Y.g)}</b></div></div></div></section>
-   <div class="blocks"><section class="blk"><table class="xl sum"><caption>FINAL ${yearSel}</caption><thead><tr><th></th><th>GASTO</th><th>RECEITA</th><th>SALDO</th><th>PATRIMÔNIO</th></tr></thead><tbody>
-   ${Y.ms.map((s,i)=>{const pt=D.hist?.anos?.[yearSel]?.meses?.[i]?.p;return`<tr><th class="lh"><button class="chip mini" data-tm2="${yearSel}-${pad(i+1)}">${MES[i].toUpperCase()}</button></th><td class="neg">${s?fv(s.g):''}</td><td style="color:#002060">${s?fv(s.r):''}</td><td style="color:${s&&s.r-s.g<0?'#c00000':'#0070c0'}">${s?fv(s.r-s.g)||'0,00':''}</td><td>${pt?fv(pt):''}</td></tr>`}).join('')}
-   <tr class="tot"><td>GERAL</td><td>${fv(Y.g)}</td><td>${fv(Y.r)}</td><td>${fv(Y.r-Y.g)}</td><td></td></tr><tr class="tot"><td>MÉDIA</td><td>${fv(Y.n?Y.g/Y.n:0)}</td><td>${fv(Y.n?Y.r/Y.n:0)}</td><td></td><td></td></tr></tbody></table></section></div>
+   <div class="blocks"><section class="blk"><table class="xl sum"><caption>FINAL ${yearSel}</caption><thead><tr><th></th><th>GASTO</th><th>RECEITA</th><th>SALDO</th><th>BRUTO</th><th>LÍQUIDO</th></tr></thead><tbody>
+   ${Y.ms.map((s,i)=>{const pt=patMes(yearSel+'-'+pad(i+1));return`<tr><th class="lh"><button class="chip mini" data-tm2="${yearSel}-${pad(i+1)}">${MES[i].toUpperCase()}</button></th><td class="neg">${s?fv(s.g):''}</td><td style="color:#002060">${s?fv(s.r):''}</td><td style="color:${s&&s.r-s.g<0?'#c00000':'#0070c0'}">${s?fv(s.r-s.g)||'0,00':''}</td><td>${pt?fv(pt.b):''}</td><td>${pt?.l!=null?fv(pt.l):''}</td></tr>`}).join('')}
+   <tr class="tot"><td>GERAL</td><td>${fv(Y.g)}</td><td>${fv(Y.r)}</td><td>${fv(Y.r-Y.g)}</td><td></td><td></td></tr><tr class="tot"><td>MÉDIA</td><td>${fv(Y.n?Y.g/Y.n:0)}</td><td>${fv(Y.n?Y.r/Y.n:0)}</td><td></td><td></td><td></td></tr></tbody></table></section></div>
    <div class="wrap"><h2>Mês a mês</h2>
    <div class="cols">${Y.ms.map((s,i)=>`<div title="${MS[i]}: saiu ${s?brl(s.g):'-'} · entrou ${s?brl(s.r):'-'}"><i style="height:${s?s.g/mx*100:0}%"></i><i class="r" style="height:${s?s.r/mx*100:0}%"></i></div>`).join('')}</div>
    <div class="colx">${MS.map(m=>`<span>${m}</span>`).join('')}</div><div class="leg"><span><i></i>Saiu</span><span><i class="r"></i>Entrou</span></div>
@@ -1047,17 +1047,35 @@ function vInv(){
    <div class="wrap"><h2>Evolução do total investido</h2><svg class="line" id="svgInv"></svg></div>`;
 }
 
+// patrimônio, com as contas da aba Final: líquido = contas - fatura em aberto + investimentos; bruto = líquido + a receber.
+// Até PTDE vale o que está escrito na planilha (hist: p = bruto, l = líquido); daí em diante é calculado.
+const PTDE='2026-12';
+const aReceber=()=>r2((D.receber?.lista||[]).reduce((a,x)=>a+x.valor-(x.pago||0),0));
+function patMes(ym){
+  if(ym<PTDE){const[y,m]=ym.split('-').map(Number),h=D.hist?.anos?.[y]?.meses?.[m-1];return h?.p?{b:h.p,l:h.l??null}:null}
+  if(ym>ymOf(today))return null;
+  const cs=new Set([...cfg().contas,...Object.keys(D.saldos||{})]),l=items(ym);let ct=0;
+  for(const c of cs)if(D.saldos?.[c])ct+=saldoIni(c,ym)||0;else for(let m=PTDE;m<ym;m=addM(m,1))for(const it of items(m))if(it.c===c)ct+=it.t==='e'?it.v:it.t==='s'?-it.v:0;
+  for(const it of l)ct+=it.t==='e'?it.v:it.t==='s'?-it.v:0;
+  const ft=r2(l.reduce((a,it)=>a+(it.t==='c'?it.v:0),0)),inv=r2((D.invest?.lista||[]).reduce((a,x)=>a+invBase(x,ym+'-31'),0)),rc=aReceber();
+  ct=r2(ct);const liq=r2(ct-ft+inv);return{ct,ft,inv,rc,l:liq,b:r2(liq+rc)};
+}
 function vPat(){
-  const I=D.invest?.lista||[];const R=D.renda?.lista||[];const RC=D.receber?.lista||[];
-  const tot=I.reduce((a,x)=>a+(x.saldo||0),0);
-  const pat=[];for(const[y,h]of Object.entries(D.hist?.anos||{}))h.meses.forEach((m,i)=>{if(m.p)pat.push([y+'-'+pad(i+1),m.p])});
-  pat.sort();
+  const R=D.renda?.lista||[],RC=D.receber?.lista||[],hj=ymOf(today),A=patMes(hj)||{ct:0,ft:0,inv:0,rc:0,l:0,b:0};
+  const pat=[],f0=v=>fv(v)||'0,00',cor=v=>v<0?'neg':'pos';
+  for(let m=(Object.keys(D.hist?.anos||{}).sort()[0]||hj.slice(0,4))+'-01';m<=hj;m=addM(m,1)){const x=patMes(m);if(x)pat.push({m,...x})}
+  const ult=pat.slice(-13).map((x,i,a)=>({...x,d:i?r2(x.b-a[i-1].b):null})).slice(-12).reverse();
   const rr=R.slice(-36);
-  lines=[{id:'svgPat',pts:pat,col:'var(--em)'},{id:'svgRenda',pts:rr.filter(r=>r.liq).map(r=>[r.mes,r.liq]),col:'var(--em)',pts2:rr.filter(r=>r.bruto).map(r=>[r.mes,r.bruto])}];
-  const last=R[R.length-1];
+  lines=[{id:'svgPat',pts:pat.filter(x=>x.l!=null).map(x=>[x.m,x.l]),col:'var(--em)',pts2:pat.map(x=>[x.m,x.b])},{id:'svgRenda',pts:rr.filter(r=>r.liq).map(r=>[r.mes,r.liq]),col:'var(--em)',pts2:rr.filter(r=>r.bruto).map(r=>[r.mes,r.bruto])}];
   return `<section class="hero"><div class="wrap"><h2 style="font-size:34px">Patrimônio</h2>
-   <div class="kpis"><div class="kpi"><span>Investido hoje</span><b>${k(tot)}</b></div><div class="kpi"><span>A receber</span><b>${k(RC.reduce((a,x)=>a+x.valor-(x.pago||0),0))}</b></div><div class="kpi"><span>Último salário líquido</span><b>${k(last?.liq||0)}</b><small>${last?ymLabel(last.mes):''}</small></div></div></div></section>
-   <div class="wrap"><h2>Evolução do patrimônio</h2><svg class="line" id="svgPat"></svg><p class="hint">Valores da coluna Patrimônio/Bruto da sua aba Final. A queda de mar–jun/2023 está assim na planilha.</p>
+   <div class="kpis"><div class="kpi"><span>Bruto</span><b>${k(A.b)}</b><small>contando o que têm a me pagar</small></div><div class="kpi"><span>Líquido</span><b>${k(A.l)}</b><small>contas e investimentos</small></div><div class="kpi"><span>A receber</span><b>${k(A.rc)}</b></div></div></div></section>
+   <div class="blocks"><section class="blk"><table class="xl sum"><caption>${esc(ymLabel(hj).toUpperCase())}</caption><tbody>
+   <tr><th class="lh">Saldo das contas</th><td class="${cor(A.ct)}">${f0(A.ct)}</td></tr><tr><th class="lh">Fatura em aberto</th><td class="${A.ft>0?'neg':''}">${f0(r2(-A.ft))}</td></tr><tr><th class="lh">Investimentos</th><td>${f0(A.inv)}</td></tr>
+   <tr class="tot"><td style="text-align:start">LÍQUIDO</td><td class="${cor(A.l)}">${f0(A.l)}</td></tr><tr><th class="lh">A receber</th><td>${f0(A.rc)}</td></tr>
+   <tr class="tot"><td style="text-align:start">BRUTO</td><td class="${cor(A.b)}">${f0(A.b)}</td></tr></tbody></table></section>
+   <section class="blk"><table class="xl sum"><caption>ÚLTIMOS 12 MESES</caption><thead><tr><th></th><th>BRUTO</th><th>LÍQUIDO</th><th>MUDOU NO MÊS</th></tr></thead><tbody>
+   ${ult.map(x=>`<tr><th class="lh">${esc(MS[+x.m.slice(5)-1].toUpperCase()+'/'+x.m.slice(2,4))}</th><td>${fv(x.b)}</td><td>${x.l!=null?fv(x.l):''}</td><td class="${cor(x.d||0)}">${x.d!=null?f0(x.d):''}</td></tr>`).join('')}</tbody></table></section></div>
+   <div class="wrap"><h2>Evolução do patrimônio</h2><svg class="line" id="svgPat"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div><p class="hint">Mesmas contas da aba Final. O líquido começa em set/2021, quando você passou a anotar. A queda de mar–jun/2023 está assim na planilha.</p>
    <div class="grid2"><div><h2>A receber</h2>${RC.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span class="o">${esc(x.nome)}<small>${esc(x.data)}</small></span><span class="v">${brl(x.valor-(x.pago||0))}</span></div>`).join('')}</div>
    <div><h2>Renda</h2><svg class="line" id="svgRenda"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div>
    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Mês</th><th>Líquido</th><th>Bruto</th><th>Base</th></tr></thead><tbody>${R.slice(-12).reverse().map(r=>`<tr><td>${esc(MS[+r.mes.slice(5)-1]+'/'+r.mes.slice(2,4))}</td><td>${brl(r.liq)}</td><td>${brl(r.bruto)}</td><td>${brl(r.base)}</td></tr>`).join('')}</tbody></table></div></div></div></div>`;
