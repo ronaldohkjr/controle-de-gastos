@@ -233,6 +233,16 @@ tr.sec .chip{margin-inline-start:8px}
  <p class="hint" id="iMsg" role="status" style="margin:0"></p>
  <div class="acts"><button type="button" class="btn r" id="iDel">Excluir</button><button type="button" class="btn g" id="iCancel">Cancelar</button><button class="btn">Salvar</button></div>
 </form></dialog>
+<dialog id="dlgRec"><form id="frmR" method="dialog">
+ <h3 id="rTitle">A receber</h3>
+ <label>Quem deve / o que é<input id="rNome" required></label>
+ <div class="two"><label>Data do empréstimo<input type="date" id="rData"></label><label>Valor emprestado<input id="rValor" inputmode="decimal" required></label></div>
+ <div id="rPg"><div class="two"><label>Recebi em<input type="date" id="rPd"></label><label>Valor recebido<input id="rPv" inputmode="decimal" placeholder="0,00"></label></div>
+ <div class="al ihs" id="rHist" style="margin-top:10px"><table class="xl sum"><thead><tr><th>DATA</th><th>RECEBIDO</th><th></th></tr></thead><tbody id="rLin"></tbody></table></div></div>
+ <p id="rFalta" style="margin:0;font-weight:700"></p>
+ <p class="hint" id="rMsg" role="status" style="margin:0"></p>
+ <div class="acts"><button type="button" class="btn r" id="rDel">Excluir</button><button type="button" class="btn g" id="rCancel">Cancelar</button><button class="btn">Salvar</button></div>
+</form></dialog>
 <dialog id="dlgSal"><form id="frmS" method="dialog">
  <h3>Atualizar saldos</h3>
  <p class="hint" style="margin:0">Digite o saldo que o banco mostra hoje. Se você aplicou ou resgatou, anote também: assim isso não conta como rendimento. O que ficar em branco não muda.</p>
@@ -259,7 +269,7 @@ const pad=n=>String(n).padStart(2,'0');
 const ymOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
 const addM=(ym,n)=>{let[y,m]=ym.split('-').map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return y+'-'+pad(m)};
 const ymLabel=ym=>{const[y,m]=ym.split('-');return MES[m-1]+' '+y};
-const parseV=s=>{s=String(s).trim().replace(/[R$\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return Math.round(parseFloat(s)*100)/100};
+const parseV=s=>{s=String(s).trim().replace(/[R$\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^[-+]?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return Math.round(parseFloat(s)*100)/100};
 const toast=t=>{const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),2200)};
 
 let sb=null, user=null, started=false, D={}, loaded=false, cur=ymOf(today), catSel=null, view='mes', yearSel=today.getFullYear(), q='';
@@ -1050,14 +1060,16 @@ function vInv(){
 // patrimônio, com as contas da aba Final: líquido = contas - fatura em aberto + investimentos; bruto = líquido + a receber.
 // Até PTDE vale o que está escrito na planilha (hist: p = bruto, l = líquido); daí em diante é calculado.
 const PTDE='2026-12';
-const aReceber=()=>r2((D.receber?.lista||[]).reduce((a,x)=>a+x.valor-(x.pago||0),0));
+// a receber: pgs = [data, valor] de cada pagamento; no fim de um mês só conta o que já tinha sido emprestado e pago até ali
+const recPago=(x,ate='9999')=>x.pgs?r2(x.pgs.reduce((a,[d,v])=>a+(d<=ate?v:0),0)):x.pago||0;
+const aReceber=ym=>r2((D.receber?.lista||[]).reduce((a,x)=>a+((x.data||'')<=ym+'-31'?x.valor-recPago(x,ym+'-31'):0),0));
 function patMes(ym){
   if(ym<PTDE){const[y,m]=ym.split('-').map(Number),h=D.hist?.anos?.[y]?.meses?.[m-1];return h?.p?{b:h.p,l:h.l??null}:null}
   if(ym>ymOf(today))return null;
   const cs=new Set([...cfg().contas,...Object.keys(D.saldos||{})]),l=items(ym);let ct=0;
   for(const c of cs)if(D.saldos?.[c])ct+=saldoIni(c,ym)||0;else for(let m=PTDE;m<ym;m=addM(m,1))for(const it of items(m))if(it.c===c)ct+=it.t==='e'?it.v:it.t==='s'?-it.v:0;
   for(const it of l)ct+=it.t==='e'?it.v:it.t==='s'?-it.v:0;
-  const ft=r2(l.reduce((a,it)=>a+(it.t==='c'?it.v:0),0)),inv=r2((D.invest?.lista||[]).reduce((a,x)=>a+invBase(x,ym+'-31'),0)),rc=aReceber();
+  const ft=r2(l.reduce((a,it)=>a+(it.t==='c'?it.v:0),0)),inv=r2((D.invest?.lista||[]).reduce((a,x)=>a+invBase(x,ym+'-31'),0)),rc=aReceber(ym);
   ct=r2(ct);const liq=r2(ct-ft+inv);return{ct,ft,inv,rc,l:liq,b:r2(liq+rc)};
 }
 function vPat(){
@@ -1076,7 +1088,10 @@ function vPat(){
    <section class="blk"><table class="xl sum"><caption>ÚLTIMOS 12 MESES</caption><thead><tr><th></th><th>BRUTO</th><th>LÍQUIDO</th><th>MUDOU NO MÊS</th></tr></thead><tbody>
    ${ult.map(x=>`<tr><th class="lh">${esc(MS[+x.m.slice(5)-1].toUpperCase()+'/'+x.m.slice(2,4))}</th><td>${fv(x.b)}</td><td>${x.l!=null?fv(x.l):''}</td><td class="${cor(x.d||0)}">${x.d!=null?f0(x.d):''}</td></tr>`).join('')}</tbody></table></section></div>
    <div class="wrap"><h2>Evolução do patrimônio</h2><svg class="line" id="svgPat"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div><p class="hint">Mesmas contas da aba Final. O líquido começa em set/2021, quando você passou a anotar. A queda de mar–jun/2023 está assim na planilha.</p>
-   <div class="grid2"><div><h2>A receber</h2>${RC.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span class="o">${esc(x.nome)}<small>${esc(x.data)}</small></span><span class="v">${brl(x.valor-(x.pago||0))}</span></div>`).join('')}</div>
+   <div class="grid2"><div><h2>A receber</h2><div class="scroll"><table class="xl sum"><thead><tr><th></th><th class="cu">DATA</th><th>EMPRESTEI</th><th>JÁ PAGOU</th><th>FALTA</th><th></th></tr></thead><tbody>
+   ${RC.map(x=>`<tr><th class="lh">${esc(x.nome)}</th><td class="cu">${fd(x.data)}</td><td>${fv(x.valor)}</td><td>${fv(recPago(x))}</td><td><b>${f0(r2(x.valor-recPago(x)))}</b></td><td><button class="ed" data-rec="${esc(x.id)}" aria-label="Editar ${esc(x.nome)}" title="Editar ou anotar um pagamento">⋯</button></td></tr>`).join('')}
+   <tr class="tot"><td style="text-align:start">TOTAL</td><td class="cu"></td><td>${fv(r2(RC.reduce((a,x)=>a+x.valor,0)))}</td><td>${fv(r2(RC.reduce((a,x)=>a+recPago(x),0)))}</td><td>${f0(r2(RC.reduce((a,x)=>a+x.valor-recPago(x),0)))}</td><td></td></tr></tbody></table></div>
+   <p><button class="chip" id="newRec">+ A receber</button></p><p class="hint">Recebeu uma parte? Toque em ⋯ e anote. O dinheiro que entrou continua sendo lançado na conta, como sempre.</p></div>
    <div><h2>Renda</h2><svg class="line" id="svgRenda"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div>
    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Mês</th><th>Líquido</th><th>Bruto</th><th>Base</th></tr></thead><tbody>${R.slice(-12).reverse().map(r=>`<tr><td>${esc(MS[+r.mes.slice(5)-1]+'/'+r.mes.slice(2,4))}</td><td>${brl(r.liq)}</td><td>${brl(r.bruto)}</td><td>${brl(r.base)}</td></tr>`).join('')}</tbody></table></div></div></div></div>`;
 }
@@ -1254,6 +1269,26 @@ $('frmI').addEventListener('submit',async e=>{e.preventDefault();const doc=struc
     doc.lista.push({id:'i'+Date.now().toString(36),...val,inicio:d,aplicado:a,saldo:a,serie:[[d,a,a]]})}
   $('dlgInv').close();await invSalva(doc)});
 $('iDel').onclick=async()=>{if(!confirm('Excluir “'+IV.nome+'” e todo o histórico dele?'))return;const doc=structuredClone(D.invest);doc.lista=doc.lista.filter(y=>y.id!==IV.id);$('dlgInv').close();await invSalva(doc)};
+// a receber
+let RV=null,RL=[];
+const rLe=()=>{const v=parseV($('rValor').value),n=$('rPv').value.trim();return{v,n:n?parseV(n):0}};
+function rPinta(){const{v,n}=rLe(),f=r2(v-RL.reduce((a,p)=>a+p[1],0)-(n||0));$('rFalta').textContent=RV&&!isNaN(f)?'Falta receber: '+brl(f):''}
+function rTab(){RL.sort((a,b)=>a[0]<b[0]?1:-1);$('rHist').hidden=!RL.length;
+  $('rLin').innerHTML=RL.map((p,i)=>`<tr><td>${fd(p[0])||'sem data'}</td><td>${fv(p[1])}</td><td><button type="button" class="ed" data-rx="${i}" aria-label="Apagar pagamento de ${fd(p[0])}" title="Apagar este pagamento">×</button></td></tr>`).join('');rPinta()}
+function openRec(x){RV=x||null;$('rTitle').textContent=x?x.nome:'Novo valor a receber';$('rNome').value=x?.nome||'';$('rData').value=x?x.data||'':hojeISO();$('rValor').value=x?fv(x.valor):'';$('rPd').value=hojeISO();$('rPv').value='';$('rMsg').textContent='';
+  $('rPg').hidden=$('rDel').hidden=!x;RL=x?(x.pgs||(x.pago?[['',x.pago]]:[])).map(p=>[...p]):[];rTab();$('dlgRec').showModal()}
+async function recSalva(doc){const antes=D.receber;D.receber=doc;render();try{await save('receber',doc)}catch(e){D.receber=antes;render()}}
+$('rCancel').onclick=()=>$('dlgRec').close();
+$('frmR').addEventListener('input',()=>{$('rMsg').textContent='';rPinta()});
+$('rLin').addEventListener('click',e=>{const i=e.target.closest('[data-rx]')?.dataset.rx;if(i==null)return;RL.splice(+i,1);rTab()});
+$('frmR').addEventListener('submit',async e=>{e.preventDefault();const{v,n}=rLe(),d=$('rPd').value,erro=m=>{$('rMsg').textContent=m},nome=$('rNome').value.trim(),doc=structuredClone(D.receber||{lista:[]});
+  if(!nome)return erro('Digite de quem é.');if(!(v>0))return erro('Confira o valor emprestado.');if(isNaN(n)||n<0)return erro('Confira o valor recebido.');if(n&&!d)return erro('Diga em que dia recebeu.');
+  if(doc.lista.some(y=>y.id!==RV?.id&&norm(y.nome)===norm(nome)))return erro('Já existe um com esse nome.');
+  const pgs=n?[...RL,[d,r2(n)]]:RL;pgs.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);const pago=r2(pgs.reduce((a,p)=>a+p[1],0));if(pago>v+0.004)return erro('Os pagamentos passam do valor emprestado.');
+  const val={nome,data:$('rData').value,valor:r2(v),pgs,pago};
+  if(RV)Object.assign(doc.lista.find(y=>y.id===RV.id),val);else doc.lista.push({id:'d'+Date.now().toString(36),...val});
+  $('dlgRec').close();await recSalva(doc)});
+$('rDel').onclick=async()=>{if(!confirm('Excluir “'+RV.nome+'” e os pagamentos dele? Se já foi pago, melhor deixar: assim os meses passados não mudam.'))return;const doc=structuredClone(D.receber);doc.lista=doc.lista.filter(y=>y.id!==RV.id);$('dlgRec').close();await recSalva(doc)};
 // atualizar vários saldos de uma vez
 const salLe=el=>{const q=f=>el.querySelector(`[data-sf="${f}"]`).value.trim(),s=q('s'),m=q('m');return{s:s?parseV(s):null,m:m?parseV(m):0,vazio:!s&&!m}};
 function salPinta(){const d=$('sData').value;$('sLista').querySelectorAll('.ai').forEach(el=>{const x=D.invest.lista.find(y=>y.id===el.dataset.id),b=invBase(x,d),{s,m,vazio}=salLe(el),o=el.querySelector('b');
@@ -1299,6 +1334,8 @@ $('main').addEventListener('click',async e=>{
   else if(b.dataset.tg){if(b.dataset.tg==='pagas')verPagas=!verPagas;else if(b.dataset.tg==='zero')verZero=!verZero;else hist12=!hist12;render()}
   else if(b.dataset.hb){extraBlk.delete(b.dataset.hb);render()}
   else if(b.id==='newInv')openInv(null);
+  else if(b.id==='newRec')openRec(null);
+  else if(b.dataset.rec)openRec(D.receber.lista.find(x=>x.id===b.dataset.rec));
   else if(b.id==='invAtu')openSal();
   else if(b.id==='invZ'){invZero=!invZero;render()}
   else if(b.id==='sair'){await sb.auth.signOut();location.hash=''}
