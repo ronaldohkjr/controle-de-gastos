@@ -250,7 +250,7 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BRL=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const N0=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
-const brl=v=>BRL.format(v||0);
+const brl=v=>BRL.format(Math.abs(v)<0.005?0:v||0);
 const k=v=>(v<0?'−':'')+'R$ '+N0.format(Math.abs(v||0));
 const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const MS=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -308,12 +308,14 @@ async function save(id,data){
 async function saveItems(pairs){
   for(const[ym,x]of pairs){dropItem(x.id);putItem(ym,x)}render();status('salvando…');
   const{error}=await sb.from('fin_lancamentos').upsert(pairs.map(([ym,x])=>toRow(ym,x)));
-  if(error){fail(error);throw error}status('salvo');buildSuggest();
+  if(error){fail(error);throw error}status('salvo');buildSuggest();await baixa(pairs.map(p=>p[0]),pairs.map(p=>p[1].id));
 }
 async function delItems(ids){
+  const yms=Object.keys(D).filter(k=>k[0]==='m'&&D[k].itens.some(x=>ids.includes(x.id))).map(k=>k.slice(1));
+  const liga=ids.flatMap(i=>pgDe(i).map(x=>x[1].id)).filter(i=>!ids.includes(i)),toc=ids.filter(i=>!ids.includes(pgPai(i)));ids=ids.concat(liga);
   ids.forEach(dropItem);render();status('salvando…');
   const{error}=await sb.from('fin_lancamentos').delete().in('id',ids);
-  if(error){fail(error);throw error}status('salvo');
+  if(error){fail(error);throw error}status('salvo');await baixa(yms,toc);
 }
 let rt=null,importing=false;
 function schedule(){clearTimeout(rt);rt=setTimeout(()=>{if(importing)return;buildSuggest();const ae=document.activeElement;if(ae?.classList?.contains('cell')){pendingRender=true;return}if(!document.querySelector('dialog[open]')&&ae?.id!=='q')render()},300)}
@@ -484,7 +486,7 @@ async function importar(file){
 }
 
 const nf2=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-const fv=v=>v?nf2.format(v):'';
+const fv=v=>Math.abs(v)>=0.005?nf2.format(v):'';
 let part='resumo',verPagas=false,verZero=false,hist12=false;
 let extraBlk=new Set(), focusNext=null, pendingRender=false;
 function blocksFor(ym){
@@ -577,7 +579,7 @@ function vMes(){
   if(part==='contas')return h+fixasTable();
   if(part==='resumo')return h+`<div class="blocks">`+painel(pend,saldo,aberto)+antResumo()+resumo(l,t,bl)+`</div>`+(dg!=null?`<p class="hint wrap" style="max-width:none">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto na conta em relação ao mês anterior.</p>`:'');
   h+=`<div class="xact" style="padding:10px 16px 0;justify-content:flex-end">${trz.length?`<button class="chip" id="trazer" style="background:#217346;color:#fff;border-color:#217346">Trazer ${trz.length} parcela${trz.length>1?'s':''} de ${MES[+addM(cur,-1).slice(5)-1]}</button>`:''}<button class="chip" id="antec">Antecipar parcelas</button>${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div>`;
-  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. Compra parcelada no cartão: ponha só o número de vezes (<b>10</b>) na parcela e o <b>valor total</b>; o app divide e lança nos meses seguintes. Se preferir digitar o valor de cada parcela, use <b>1|10</b>. Vale também para uma compra que já está na lista. E “DEB” no SUB marca compra de ${esc(p2())}. No SUB use só MER, COM ou EXT: a quinzena sai do dia (para escolher, digite EXT1 ou EXT2).</p><div class="blocks lado">`;
+  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. Compra parcelada no cartão: ponha só o número de vezes (<b>10</b>) na parcela e o <b>valor total</b>; o app divide e lança nos meses seguintes. Se preferir digitar o valor de cada parcela, use <b>1|10</b>. Vale também para uma compra que já está na lista. E “DEB” no SUB marca compra de ${esc(p2())}. Quando você lança o pagamento da fatura na conta (<b>pagamento ${esc(CARD0.toLowerCase())}</b>), o app dá a baixa no cartão. No SUB use só MER, COM ou EXT: a quinzena sai do dia (para escolher, digite EXT1 ou EXT2).</p><div class="blocks lado">`;
   for(const b of bl){let x=b==='c|*'?blkC(l.filter(it=>it.t==='c')):blkA(b.slice(2),l.filter(it=>it.t!=='c'&&it.c===b.slice(2)));
     if(extraBlk.has(b))x=x.replace('</caption>',` <button class="ed hideblk" data-hb="${esc(b)}" title="Ocultar esta conta" aria-label="Ocultar esta conta">✕ ocultar</button></caption>`);h+=x}
   return h+`</div>`;
@@ -801,7 +803,57 @@ async function gridSave(pairs){
   for(const[ym,x]of pairs){dropItem(x.id);putItem(ym,x)}
   setTimeout(render,0);status('salvando…');
   const{error}=await sb.from('fin_lancamentos').upsert(pairs.map(([ym,x])=>toRow(ym,x)));
-  if(error){fail(error);return}status('salvo');buildSuggest();
+  if(error){fail(error);return}status('salvo');buildSuggest();await baixa(pairs.map(p=>p[0]),pairs.map(p=>p[1].id));
+}
+// ---------- baixa automática da fatura ----------
+// Pagamento de cartão lançado numa conta vira linha negativa "pagamento" no cartão, separando a parte DEB.
+// As linhas criadas têm id pg-<id do pagamento>-d (DEB) ou -m; acompanham o pagamento. Se forem mexidas à mão, o app não toca mais (D.baixas.nao).
+const PGDE='2026-12';
+const pgPai=id=>/^pg-.+-[dm]$/.test(id)?id.slice(3,-2):null;
+function pgDe(id){const a='pg-'+id+'-d',b='pg-'+id+'-m',o=[];for(const k in D)if(k[0]==='m')for(const x of D[k].itens)if(x.id===a||x.id===b)o.push([k.slice(1),x]);return o}
+// diz se a descrição é pagamento de cartão: forte = tem "pagamento/fatura" e o nome do cartão; senão só vale se o valor for igual ao da fatura
+function pgLe(o){
+  let d=' '+norm(o).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()+' ',k=null;if(d.trim()==='')return null;
+  for(const[n,c]of [...cardList().map(c=>[norm(c),c]),...Object.entries(cfg().apelidos||{})].sort((a,b)=>b[0].length-a[0].length))if(d.includes(' '+n+' ')){k=c;d=d.replace(' '+n+' ',' ');break}
+  const w=d.trim()?d.trim().split(' '):[],pg=x=>/^(pag|pagto|pgto|pg|pgt|pagamento|pagamentos|fatura)$/.test(x),mes=MES.map(m=>norm(m));
+  if(!w.every(x=>pg(x)||/^(cartao|credito|banco|boleto|total|parcial|de|do|da|meu|\d+)$/.test(x)||mes.includes(x)))return null;
+  const p=w.some(pg);return k||p?{k,forte:!!k&&p}:null}
+function pgPlano(ym){
+  const nao=new Set(D.baixas?.nao||[]),pairs=[],del=[],usado={},msg=[];
+  for(const it of items(ym).filter(x=>x.t==='s'&&x.v>0)){
+    let L=pgDe(it.id);if(nao.has(it.id))continue;const q=pgLe(it.o);
+    if(L.length&&(!q||(q.k&&q.k!==L[0][1].c))){del.push(...L.map(x=>x[1].id));if(!q)continue;L=[]}
+    if(!q)continue;
+    const dele=x=>x.id==='pg-'+it.id+'-d'||x.id==='pg-'+it.id+'-m',soma=(m,k,f)=>r2(items(m).reduce((a,x)=>a+(x.t==='c'&&x.c===k&&!dele(x)&&(!f||f(x))?x.v:0),0));
+    const ms=[ym,addM(ym,-1)].filter(m=>m>=PGDE);let m,k,igual=false;
+    if(L.length){m=L[0][0];k=L[0][1].c}
+    else{
+      for(const c of q.k?[q.k]:cardList())for(const y of ms)if(!m&&Math.abs(soma(y,c)-it.v)<0.01){m=y;k=c;igual=true}
+      if(!m){if(!q.forte)continue;k=q.k;m=ms.filter(y=>soma(y,k)>0.01).sort((a,b)=>Math.abs(soma(a,k)-it.v)-Math.abs(soma(b,k)-it.v))[0]||ym}
+    }
+    // pagamento que a pessoa já digitou no cartão não é lançado de novo
+    let v=it.v;const ch=m+'|'+k,ord=L.length?L[0][1].ordem||0:0;
+    if(!igual){const man=r2(-items(m).reduce((a,x)=>a+(x.t==='c'&&x.c===k&&x.v<0&&!pgPai(x.id)&&/^pa[gt]/.test(norm(x.o))&&(!ord||(x.ordem||0)>=ord)?x.v:0),0)-(usado[ch]||0)),u=Math.min(Math.max(man,0),v);usado[ch]=(usado[ch]||0)+u;v=r2(v-u)}
+    if(v<0.01){del.push(...L.map(x=>x[1].id));continue}
+    const deb=Math.max(0,soma(m,k,x=>x.deb)),vd=deb>0.005&&deb<=v?deb:0,quer=[];
+    const nova=(s,val,x)=>({id:'pg-'+it.id+'-'+s,c:k,t:'c',o:'pagamento',v:-val,ordem:ord||Math.floor(Date.now()/1000),...(it.d?{d:it.d}:{}),...x});
+    if(vd)quer.push(nova('d',vd,{deb:1}));if(r2(v-vd)>0.005)quer.push(nova('m',r2(v-vd),{}));
+    for(const n of quer){const a=L.find(x=>x[1].id===n.id);if(!a||a[0]!==m||['c','d','v','deb'].some(f=>a[1][f]!==n[f]))pairs.push([m,a?{...a[1],c:n.c,d:n.d,v:n.v}:n])}
+    del.push(...L.filter(x=>!quer.some(n=>n.id===x[1].id)).map(x=>x[1].id));
+    if(!L.length)msg.push('Baixa lançada no '+k+' ('+ymLabel(m)+'): '+brl(v));
+  }
+  return{pairs,del:del.filter(i=>!pairs.some(p=>p[1].id===i)),msg}}
+async function baixa(yms,tocados){
+  try{
+    const mao=[...new Set((tocados||[]).map(pgPai).filter(Boolean))].filter(i=>!(D.baixas?.nao||[]).includes(i));
+    if(mao.length){D.baixas={...(D.baixas||{}),nao:[...(D.baixas?.nao||[]),...mao]};await save('baixas',D.baixas)}
+    for(const ym of [...new Set(yms.flatMap(m=>[m,addM(m,1)]))].filter(m=>m>=PGDE).sort()){
+      const{pairs,del,msg}=pgPlano(ym);if(!pairs.length&&!del.length)continue;
+      del.forEach(dropItem);pairs.forEach(([m,x])=>{dropItem(x.id);putItem(m,x)});if([...document.querySelectorAll('.cell')].some(c=>c.value!==c.defaultValue))schedule();else setTimeout(render,0);status('salvando…');
+      if(pairs.length){const{error}=await sb.from('fin_lancamentos').upsert(pairs.map(([m,x])=>toRow(m,x)));if(error)throw error}
+      if(del.length){const{error}=await sb.from('fin_lancamentos').delete().in('id',del);if(error)throw error}
+      status('salvo');if(msg.length)toast(msg.join(' · '))}
+  }catch(e){fail(e)}
 }
 function editCell(inp){
   const{mid:id,f}=kParts(inp.dataset.k);const it0=items(cur).find(x=>x.id===id);if(!it0)return;
