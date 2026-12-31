@@ -170,6 +170,7 @@ tr.sec .chip{margin-inline-start:8px}
 .rend td small{display:block;font-size:11px;font-weight:400;opacity:.75;line-height:1.2}
 .rend tbody th.lh,.rend thead th:first-child,.rend .tot td:first-child{position:sticky;left:0;z-index:1}
 @media(max-width:700px){.rend tbody th.lh,.rend .tot td:first-child{white-space:normal;min-width:104px;max-width:120px}}
+#npv td{background:#e2efda;color:#1e4d2b;text-align:start;padding:3px 8px;font-size:13px;white-space:normal}#npv[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -196,6 +197,7 @@ tr.sec .chip{margin-inline-start:8px}
   <label>Categoria<select id="fCat"></select></label>
   <label>Grupo<select id="fSub"></select></label>
  </div>
+ <label class="ck" id="lTot" hidden><input type="checkbox" id="fTot" checked> <span>O valor é o total da compra (o app divide)</span></label>
  <label class="ck" id="lDeb"><input type="checkbox" id="fDeb"> <span id="fDebTxt">Compra de outra pessoa</span></label>
  <div class="acts"><button type="button" class="btn r" id="fDel" hidden>Excluir</button><button type="button" class="btn g" id="fCancel">Cancelar</button><button class="btn" id="fSave">Salvar</button></div>
 </form></dialog>
@@ -555,7 +557,8 @@ function blkC(l){
   const nk='n:'+key+':';const ks=Object.keys(per).filter(k=>Math.abs(per[k])>=0.005).sort((a,b)=>(a===CARD0?-1:b===CARD0?1:a.localeCompare(b)));
   return `<section class="blk"><table class="xl" style="width:${sumW(COLC)}px">${cols(COLC)}<caption>CARTÃO <span class="hint">em branco = ${CARD0}</span></caption>
    <thead><tr><th>DIA</th><th>OBS</th><th>PARCELA</th><th>VALOR</th><th>TIPO</th><th>SUB</th><th>CARTÃO</th><th></th></tr></thead><tbody>${rows}
-   <tr class="new" data-new="${esc(key)}"><td class="di">${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia da nova compra"')}<span class="wd"></span></td><td>${cell(nk+'o','','','list="dlDesc" placeholder="nova compra…" aria-label="Descrição da nova compra"')}</td><td>${cell(nk+'p','','c','placeholder="1|10" aria-label="Parcelas da nova compra"')}</td><td>${cell(nk+'v','','n','inputmode="decimal" aria-label="Valor da nova compra"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Tipo da nova compra"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo da nova compra"')}</td><td>${cell(nk+'c','','cc','list="dlCards" placeholder="'+CARD0+'" aria-label="Cartão da nova compra (em branco = '+CARD0+')"')}</td><td></td></tr>
+   <tr class="new" data-new="${esc(key)}"><td class="di">${cell(nk+'d','','n','inputmode="numeric" placeholder="dia" aria-label="Dia da nova compra"')}<span class="wd"></span></td><td>${cell(nk+'o','','','list="dlDesc" placeholder="nova compra…" aria-label="Descrição da nova compra"')}</td><td>${cell(nk+'p','','c','placeholder="vezes" title="Só o número de vezes (10): o valor é o total e o app divide. Com 1|10: o valor é o de cada parcela." aria-label="Parcelas da nova compra"')}</td><td>${cell(nk+'v','','n','inputmode="decimal" aria-label="Valor da nova compra"')}</td><td>${cell(nk+'cat','','c','list="dlCat" aria-label="Tipo da nova compra"')}</td><td>${cell(nk+'sub','','c','list="dlSub" aria-label="Grupo da nova compra"')}</td><td>${cell(nk+'c','','cc','list="dlCards" placeholder="'+CARD0+'" aria-label="Cartão da nova compra (em branco = '+CARD0+')"')}</td><td></td></tr>
+   <tr id="npv" hidden><td colspan="8"></td></tr>
    <tr class="tot"><td colspan="3">TOTAL CARTÕES</td><td class="neg">${fv(tot)}</td><td colspan="4"></td></tr>
    ${ks.length>1?ks.map(k=>`<tr class="tot"><td colspan="3" style="font-weight:500">${esc(k.toUpperCase())}</td><td style="font-weight:500">${fv(per[k])}</td><td colspan="4"></td></tr>`).join(''):''}
    ${deb?`<tr class="tot"><td colspan="3">${esc(p2().toUpperCase())} (DEB)</td><td>${fv(deb)}</td><td colspan="4"></td></tr><tr class="tot"><td colspan="3">MEU</td><td>${fv(tot-deb)}</td><td colspan="4"></td></tr>`:''}</tbody></table></section>`;
@@ -577,7 +580,7 @@ function vMes(){
   if(part==='contas')return h+fixasTable();
   if(part==='resumo')return h+`<div class="blocks">`+painel(pend,saldo,aberto)+antResumo()+resumo(l,t,bl)+`</div>`+(dg!=null?`<p class="hint wrap" style="max-width:none">${dg>0?'▲':'▼'} ${brl(Math.abs(dg))} de gasto na conta em relação ao mês anterior.</p>`:'');
   h+=`<div class="xact" style="padding:10px 16px 0;justify-content:flex-end">${trz.length?`<button class="chip" id="trazer" style="background:#217346;color:#fff;border-color:#217346">Trazer ${trz.length} parcela${trz.length>1?'s':''} de ${MES[+addM(cur,-1).slice(5)-1]}</button>`:''}<button class="chip" id="antec">Antecipar parcelas</button>${others.length?`<select id="addBlk" aria-label="Mostrar outra conta"><option value="">+ Mostrar outra conta…</option>${others.map(x=>`<option value="${esc(x)}">${x==='c|*'?'Cartão':esc(x.slice(2))}</option>`).join('')}</select>`:''}<button class="chip" id="csv">Copiar mês (CSV)</button></div>`;
-  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. No cartão, “1|10” na parcela já lança as outras 9 nos meses seguintes (vale também para uma compra que já está na lista), e “DEB” no SUB marca compra de ${esc(p2())}. No SUB use só MER, COM ou EXT: a quinzena sai do dia (para escolher, digite EXT1 ou EXT2).</p><div class="blocks lado">`;
+  h+=`<p class="hint wrap" style="max-width:none;margin:6px 0 0">Digite direto nas células, como na planilha. <b>Enter</b> salva a linha nova e desce; <b>Tab</b> anda para o lado. Compra parcelada no cartão: ponha só o número de vezes (<b>10</b>) na parcela e o <b>valor total</b>; o app divide e lança nos meses seguintes. Se preferir digitar o valor de cada parcela, use <b>1|10</b>. Vale também para uma compra que já está na lista. E “DEB” no SUB marca compra de ${esc(p2())}. No SUB use só MER, COM ou EXT: a quinzena sai do dia (para escolher, digite EXT1 ou EXT2).</p><div class="blocks lado">`;
   for(const b of bl){let x=b==='c|*'?blkC(l.filter(it=>it.t==='c')):blkA(b.slice(2),l.filter(it=>it.t!=='c'&&it.c===b.slice(2)));
     if(extraBlk.has(b))x=x.replace('</caption>',` <button class="ed hideblk" data-hb="${esc(b)}" title="Ocultar esta conta" aria-label="Ocultar esta conta">✕ ocultar</button></caption>`);h+=x}
   return h+`</div>`;
@@ -595,6 +598,11 @@ function parcelasFaltando(ym){
   const resto=want.filter(w=>!tira(w,mesma));
   return resto.filter(w=>!tira(w,(s,x)=>x.c===s.c&&x.d===s.d&&Math.abs(x.v-s.v)<=0.1)); // mesma compra com outro nome
 }
+// PARCELA só com o número ("10" ou "10x"): o valor digitado é o total da compra. Com "1|10", o valor é o de cada parcela.
+const soN=s=>{const m=String(s||'').trim().match(/^(\d+)\s*x?$/i);return m?Math.min(+m[1],48):0};
+// divide o total; os centavos que sobram vão, um a um, nas primeiras parcelas
+const divide=(t,n)=>{const c=Math.round(t*100),b=Math.floor(c/n),s=c-b*n;return Array.from({length:n},(_,i)=>(b+(i<s?1:0))/100)};
+const divTxt=V=>V[0]===V[V.length-1]?V.length+'x de '+brl(V[0]):(q=>q+'x de '+brl(V[0])+' e '+(V.length-q)+'x de '+brl(V[V.length-1]))(V.filter(v=>v===V[0]).length);
 // nas parcelas seguintes o grupo da 2ª quinzena passa para a 1ª (a fatura já vem comprometida)
 const subSeg=it=>{const x={...it};if(x.sub)x.sub=x.sub.replace(/2$/,'1');return x};
 // parcelas que ainda não existem nos meses seguintes ao da compra
@@ -606,17 +614,17 @@ function futuras(ym,it){
 }
 const seguintes=(ym,g)=>g?Object.keys(D).filter(k=>k[0]==='m'&&k.slice(1)>ym).flatMap(k=>D[k].itens.filter(x=>x.g===g).map(x=>[k.slice(1),x])):[];
 // salva a edição de um lançamento e acerta as parcelas dos meses seguintes
-async function salvaEdicao(ym,it0,it){
+async function salvaEdicao(ym,it0,it,V){
   const eraP=parc(it0),P=parc(it),muda=(it0.p||'')!==(it.p||'');let pairs=[[ym,it]],apagar=[],novas=0;
   if(muda){apagar=seguintes(ym,it0.g).map(x=>x[1].id);apagar.forEach(dropItem);
-    if(P&&P.k<P.n){if(!it.g)it.g='p'+it.id;const f=futuras(ym,it);novas=f.length;pairs=pairs.concat(f)}}
+    if(P&&P.k<P.n){if(!it.g)it.g='p'+it.id;const f=futuras(ym,it);if(V)f.forEach(([,x])=>x.v=V[parc(x).k-1]);novas=f.length;pairs=pairs.concat(f)}}
   else if(eraP&&it.g){const dv=Math.abs(it.v-it0.v)>0.1;
     for(const[m,x]of seguintes(ym,it.g)){if(!parc(x))continue;const n={...x,o:it.o,c:it.c,v:dv?it.v:x.v};for(const f of['d','cat','deb'])if(it[f]!=null)n[f]=it[f];else delete n[f];
       if((it0.sub||'')!==(it.sub||'')){const s=subSeg(it).sub;if(s)n.sub=s;else delete n.sub}
       if(JSON.stringify(n)!==JSON.stringify(x))pairs.push([m,n])}}
   await gridSave(pairs);
   if(apagar.length)await delItems(apagar);
-  if(novas)toast(novas+(novas>1?' parcelas lançadas':' parcela lançada')+' nos meses seguintes');
+  if(novas)toast(novas+(novas>1?' parcelas lançadas':' parcela lançada')+' nos meses seguintes'+(V?': '+divTxt(V):''));
 }
 async function trazerParcelas(){
   const pairs=[],ant=addM(cur,-1);let ord=1;
@@ -800,20 +808,28 @@ async function gridSave(pairs){
 }
 function editCell(inp){
   const{mid:id,f}=kParts(inp.dataset.k);const it0=items(cur).find(x=>x.id===id);if(!it0)return;
-  const it={...it0};const s=inp.value.trim();
+  const it={...it0};const s=inp.value.trim();let V=null;
   if(f==='d'){const d=parseInt(s,10);if(d>=1&&d<=31)it.d=d;else delete it.d}
   else if(f==='o')it.o=s;
   else if(f==='g'||f==='r'){const v=s?parseV(s):0;if(isNaN(v)){toast('Valor inválido');return}
     if(v>0){it.t=f==='g'?'s':'e';it.v=v}else if((f==='g')===(it.t==='s'))it.v=0;else return}
   else if(f==='v'){const v=s?parseV(s):0;if(isNaN(v)){toast('Valor inválido');return}it.v=v}
-  else if(f==='p'){if(s&&s!=='-')it.p=s.replace('/','|');else delete it.p}
+  else if(f==='p'){const n=soN(s);
+    if(n&&parc(it0)){toast('Esta compra já é parcelada: use, por exemplo, '+parc(it0).k+'|'+n);render();return}
+    if(n>1&&it.v>0){V=divide(it.v,n);it.v=V[0];it.p='1|'+n}else if(s&&s!=='-'&&n!==1)it.p=s.replace('/','|');else delete it.p}
   else if(f==='c'&&it.t==='c')it.c=cardName(s);
   else if(f==='cat'){if(s)it.cat=it.t==='e'?recCode(s):s.toUpperCase();else delete it.cat}
   else if(f==='sub'){const u=s.toUpperCase();delete it.sub;delete it.deb;if(u==='DEB'&&it.t==='c')it.deb=1;else if(u)it.sub=subAuto(u,it)}
   if((f==='d'||f==='p'||f==='c')&&it0.sub&&subVer(it0)!==it0.sub)it.sub=subAuto(subBase(it0.sub),it);
   if(JSON.stringify(it)===JSON.stringify(it0))return;
-  if(it.t==='c')salvaEdicao(cur,it0,it);else gridSave([[cur,it]]);
+  if(it.t==='c')salvaEdicao(cur,it0,it,V);else gridSave([[cur,it]]);
 }
+// enquanto digita uma compra parcelada, mostra como ela vai ficar
+function previaParc(tr){
+  const e=$('npv');if(!e||tr.dataset.new[0]!=='c')return;const g=f=>tr.querySelector('.cell[data-k$=":'+f+'"]').value.trim(),p=g('p'),v=parseV(g('v')||''),n=soN(p),m=p.match(/^(\d+)\s*[|\/]\s*(\d+)$/);let t='';
+  if(n>1)t=v>0?divTxt(divide(v,n))+' · total '+brl(v)+' · até '+ymLabel(addM(cur,n-1)):n+' vezes: digite o valor total da compra';
+  else if(m&&+m[2]>1&&+m[1]>0&&+m[1]<=+m[2]&&v>0)t='parcelas '+m[1]+' a '+m[2]+' de '+brl(v)+' cada · até '+ymLabel(addM(cur,m[2]-m[1]));
+  e.hidden=!t;e.firstElementChild.textContent=t}
 async function commitNew(tr,loud){
   if(tr._busy)return true;
   const key=tr.dataset.new,kind=key[0],o={};
@@ -825,15 +841,15 @@ async function commitNew(tr,loud){
   const base={c:conta,t,v,o:o.o||''};const d=parseInt(o.d,10);if(d>=1&&d<=31)base.d=d;
   if(o.cat)base.cat=t==='e'?recCode(o.cat):o.cat.toUpperCase();
   const sub=(o.sub||'').toUpperCase();if(sub==='DEB'&&t==='c')base.deb=1;
-  let k=1,n=1;
-  if(t==='c'&&o.p){const m=o.p.match(/^(\d+)\s*[|\/]\s*(\d+)$/),m1=o.p.match(/^(\d+)$/);if(m){k=+m[1];n=+m[2]}else if(m1)n=+m1[1]}
+  let k=1,n=1,V=null;
+  if(t==='c'&&o.p){const m=o.p.match(/^(\d+)\s*[|\/]\s*(\d+)$/),m1=soN(o.p);if(m){k=+m[1];n=+m[2]}else if(m1>1){n=m1;if(v>0)V=divide(v,n)}}
   n=Math.min(Math.max(n,1),48);k=Math.min(Math.max(k,1),n);
   if(sub&&!base.deb)base.sub=subAuto(sub,{...base,p:n>1?k+'|'+n:''});
   const ord=Math.floor(Date.now()/1000),g=n>1?'g'+Date.now().toString(36):null,pairs=[];
-  for(let p=k;p<=n;p++){const it={...(p>k?subSeg(base):base),id:newId(),ordem:ord};if(g){it.g=g;it.p=p+'|'+n}pairs.push([addM(cur,p-k),it])}
+  for(let p=k;p<=n;p++){const it={...(p>k?subSeg(base):base),id:newId(),ordem:ord};if(g){it.g=g;it.p=p+'|'+n}if(V)it.v=V[p-1];pairs.push([addM(cur,p-k),it])}
   tr._busy=1;focusNext='n:'+key+':d';
   await gridSave(pairs);
-  if(pairs.length>1)toast(pairs.length+' parcelas lançadas até '+ymLabel(pairs[pairs.length-1][0]));
+  if(pairs.length>1)toast((V?divTxt(V)+', lançadas até ':pairs.length+' parcelas lançadas até ')+ymLabel(pairs[pairs.length-1][0]));
   return true;
 }
 function moveCell(inp,dir){
@@ -1048,9 +1064,10 @@ function fatMonth(dateStr,card){
   const cc=cfg().cartoes.find(x=>x.n===card);if(cc&&d.getDate()>cc.fecha)ym=addM(ym,1);return ym;
 }
 function fatHint(){
+  $('lTot').hidden=F.t!=='c'||!!F.edit||!(+$('fParc').value>1);
   const e=$('fFat');if(F.t!=='c'||!$('fData').value||F.edit){e.hidden=true;return}
   const ym=fatMonth($('fData').value,$('fConta').value);const n=+$('fParc').value||1;
-  e.hidden=false;e.textContent='Entra na fatura de '+ymLabel(ym)+(n>1?' e segue até '+ymLabel(addM(ym,n-1))+' ('+n+'x de '+brl(parseV($('fValor').value||'0'))+')':'');
+  e.hidden=false;e.textContent='Entra na fatura de '+ymLabel(ym)+(n>1?' e segue até '+ymLabel(addM(ym,n-1))+' ('+(parseV($('fValor').value||'0')>0&&$('fTot').checked?divTxt(divide(parseV($('fValor').value),n)):n+'x de '+brl(parseV($('fValor').value||'0')||0))+')':'');
 }
 function openForm(it,ym,i,pre){
   const c=cfg();
@@ -1067,11 +1084,11 @@ function openForm(it,ym,i,pre){
   $('fData').value=mm+'-'+pad(Math.min(day,new Date(yy,mo,0).getDate()));
   F.saved=false;
   $('fDesc').value=base.o||'';$('fValor').value=base.v?String(base.v).replace('.',','):'';
-  $('fCat').value=base.cat||'';$('fSub').value=base.sub?subVer(base):'';$('fDeb').checked=!!base.deb;$('fParc').value=1;
+  $('fCat').value=base.cat||'';$('fSub').value=base.sub?subVer(base):'';$('fDeb').checked=!!base.deb;$('fParc').value=1;$('fTot').checked=true;
   fatHint();$('dlg').showModal();if(!it)$('fDesc').focus();
 }
 $('fTipo').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTipo(b.dataset.t)});
-['fData','fConta','fParc','fValor'].forEach(id=>$(id).addEventListener('input',fatHint));
+['fData','fConta','fParc','fValor','fTot'].forEach(id=>$(id).addEventListener('input',fatHint));
 $('fDesc').addEventListener('change',()=>{const s=sug.get($('fDesc').value.toLowerCase().trim());if(!s||F.edit)return;if(!$('fCat').value)$('fCat').value=s.cat;if(!$('fSub').value)$('fSub').value=subBase(s.sub);if(s.t&&s.t!==F.t&&!$('fValor').value){setTipo(s.t);if(s.c)$('fConta').value=s.c}});
 $('fCancel').onclick=()=>$('dlg').close();
 $('frm').addEventListener('submit',async e=>{
@@ -1089,17 +1106,17 @@ $('frm').addEventListener('submit',async e=>{
       const it={...base,id:old.id,ordem:old.ordem||0};if(old.p)it.p=old.p;if(old.g)it.g=old.g;
       if(it.t==='c'&&nym===ym)await salvaEdicao(ym,old,it);else await saveItems([[nym,it]]);
     }else{
-      const n=F.t==='c'?Math.max(1,+$('fParc').value||1):1;
+      const n=F.t==='c'?Math.min(48,Math.max(1,Math.floor(+$('fParc').value)||1)):1,V=n>1&&v>0&&$('fTot').checked?divide(v,n):null;
       const ym0=F.t==='c'?fatMonth(ds,base.c):ds.slice(0,7);
       const g=n>1?'g'+Date.now().toString(36):null;
       const ord=Math.floor(Date.now()/1000);const pairs=[];
       for(let p=1;p<=n;p++){
         const ym=addM(ym0,p-1);const it={...(p>1?subSeg(base):base),id:newId(),ordem:ord};
-        if(g){it.g=g;it.p=p+'|'+n}
+        if(g){it.g=g;it.p=p+'|'+n}if(V)it.v=V[p-1];
         pairs.push([ym,it]);
       }
       await saveItems(pairs);
-      toast(n>1?n+' parcelas lançadas':'Lançado');
+      toast(V?divTxt(V)+', lançadas até '+ymLabel(addM(ym0,n-1)):n>1?n+' parcelas lançadas':'Lançado');
       if(ym0!==cur&&view==='mes'){cur=ym0;render()}
     }
   }catch(_){}
@@ -1253,7 +1270,7 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   else if(b.dataset.ty){const n=+b.dataset.ty;if(view==='anos'||view==='invest'){yearSel+=n}else cur=addM(cur,12*n);render()}
   else if(b.dataset.tv){if(b.dataset.tv==='anos'||b.dataset.tv==='invest')yearSel=+cur.slice(0,4);if(location.hash==='#'+b.dataset.tv)render();else location.hash=b.dataset.tv}
 });
-$('main').addEventListener('input',e=>{const di=e.target.closest?.('td.di');if(di){const tr=di.closest('tr'),v=f=>[...tr.querySelectorAll('.cell')].find(x=>kParts(x.dataset.k).f===f)?.value||'',car=!!tr.querySelector('[data-k$=":v"]'),n=parseInt(e.target.value,10);di.querySelector('.wd').outerHTML=wdHtml({t:car?'c':'s',c:car?cardName(v('c')):'',d:n>=1&&n<=31?n:0,p:v('p').replace('/','|'),o:v('o'),sub:v('sub').toUpperCase()},cur)}
+$('main').addEventListener('input',e=>{const nt=e.target.closest?.('tr.new');if(nt)previaParc(nt);const di=e.target.closest?.('td.di');if(di){const tr=di.closest('tr'),v=f=>[...tr.querySelectorAll('.cell')].find(x=>kParts(x.dataset.k).f===f)?.value||'',car=!!tr.querySelector('[data-k$=":v"]'),n=parseInt(e.target.value,10);di.querySelector('.wd').outerHTML=wdHtml({t:car?'c':'s',c:car?cardName(v('c')):'',d:n>=1&&n<=31?n:0,p:v('p').replace('/','|'),o:v('o'),sub:v('sub').toUpperCase()},cur)}
   if(e.target.id==='q'){q=e.target.value;clearTimeout(window._qt);window._qt=setTimeout(render,250)}});
 function route(){const h=location.hash.slice(1);view=['mes','anos','invest','patrimonio','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
 addEventListener('hashchange',route);
