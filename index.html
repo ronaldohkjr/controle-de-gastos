@@ -987,6 +987,12 @@ function yearSums(y){
   for(let m=1;m<=12;m++){const s=monthSum(y+'-'+pad(m));ms.push(s);if(s){g+=s.g;r+=s.r;n++;for(const[c,v]of Object.entries(s.cat||{}))cat[c]=(cat[c]||0)+v}}
   return{g,r,n,ms,cat};
 }
+// resultado do ano, como a última coluna da aba Final: quanto o bruto mudou em cada mês e a soma (GERAL)
+function patAno(y){
+  let ant=patMes((y-1)+'-12')?.b??null;const ini=ant,d=[];let fim=null,prim=null;
+  for(let m=1;m<=12;m++){const b=patMes(y+'-'+pad(m))?.b??null;d.push(b!=null&&ant!=null?r2(b-ant):null);if(b!=null){ant=fim=b;prim??=b}}
+  const de=ini??prim;return{d,de,ate:fim,t:fim!=null&&d.some(x=>x!=null)?r2(fim-de):null}}
+const corA=v=>v<0?'#c00000':'#0070c0',azul=v=>v<0?'no vermelho':v>0?'no azul':'no zero a zero';
 function vAnos(){
   const ys=new Set(Object.keys(D.hist?.anos||{}).map(Number));Object.keys(D).filter(x=>x[0]==='m').forEach(x=>ys.add(+x.slice(1,5)));
   const years=[...ys].sort((a,b)=>b-a);
@@ -994,19 +1000,21 @@ function vAnos(){
   const mx=Math.max(1,...Y.ms.map(s=>s?Math.max(s.g,s.r):0));
   const cats=[...new Set([...Object.keys(Y.cat),...Object.keys(P.cat)])].sort((a,b)=>(Y.cat[b]||0)-(Y.cat[a]||0));
   const mc=Math.max(1,...cats.map(c=>Math.max(Y.cat[c]||0,P.cat[c]||0)));
-  const rows=years.map(y=>{const s=yearSums(y);return{y,...s}});
+  const rows=years.map(y=>{const s=yearSums(y);return{y,...s,pa:patAno(y).t}});
+  const PA=patAno(yearSel),sl=r2(Y.r-Y.g),res=PA.t??sl;
   return `<section class="hero"><div class="wrap"><div class="mnav"><button class="ib" data-y="-1" aria-label="Ano anterior">‹</button><h2>${yearSel}</h2><button class="ib" data-y="1" aria-label="Próximo ano">›</button></div>
-   <div class="kpis"><div class="kpi"><span>Saiu</span><b>${k(Y.g)}</b><small>média ${brl(Y.n?Y.g/Y.n:0)}/mês</small></div><div class="kpi"><span>Entrou</span><b>${k(Y.r)}</b></div><div class="kpi"><span>Saldo do ano</span><b style="color:${Y.r-Y.g<0?'var(--red)':'inherit'}">${k(Y.r-Y.g)}</b></div></div></div></section>
-   <div class="blocks"><section class="blk"><table class="xl sum"><caption>FINAL ${yearSel}</caption><thead><tr><th></th><th>GASTO</th><th>RECEITA</th><th>SALDO</th><th>BRUTO</th><th>LÍQUIDO</th></tr></thead><tbody>
-   ${Y.ms.map((s,i)=>{const pt=patMes(yearSel+'-'+pad(i+1));return`<tr><th class="lh"><button class="chip mini" data-tm2="${yearSel}-${pad(i+1)}">${MES[i].toUpperCase()}</button></th><td class="neg">${s?fv(s.g):''}</td><td style="color:#002060">${s?fv(s.r):''}</td><td style="color:${s&&s.r-s.g<0?'#c00000':'#0070c0'}">${s?fv(s.r-s.g)||'0,00':''}</td><td>${pt?fv(pt.b):''}</td><td>${pt?.l!=null?fv(pt.l):''}</td></tr>`}).join('')}
-   <tr class="tot"><td>GERAL</td><td>${fv(Y.g)}</td><td>${fv(Y.r)}</td><td>${fv(Y.r-Y.g)}</td><td></td><td></td></tr><tr class="tot"><td>MÉDIA</td><td>${fv(Y.n?Y.g/Y.n:0)}</td><td>${fv(Y.n?Y.r/Y.n:0)}</td><td></td><td></td><td></td></tr></tbody></table></section></div>
+   <div class="kpis"><div class="kpi"><span>${Y.n||PA.t!=null?(yearSel<today.getFullYear()?'Fechei':'Estou')+' <b style="display:inline;font-size:inherit;color:'+corA(res)+'">'+azul(res)+'</b>':'Sem dados'}</span><b style="color:${corA(res)}">${k(res)}</b><small>${PA.t!=null?'patrimônio foi de '+k(PA.de)+' para '+k(PA.ate):'entrou menos saiu'}</small></div><div class="kpi"><span>Entrou</span><b>${k(Y.r)}</b><small>média ${brl(Y.n?Y.r/Y.n:0)}/mês</small></div><div class="kpi"><span>Saiu</span><b>${k(Y.g)}</b><small>média ${brl(Y.n?Y.g/Y.n:0)}/mês</small></div></div></div></section>
+   <div class="blocks"><section class="blk"><table class="xl sum"><caption>FINAL ${yearSel}</caption><thead><tr><th></th><th>GASTO</th><th>RECEITA</th><th>SALDO</th><th>BRUTO</th><th>LÍQUIDO</th><th>MUDOU NO MÊS</th></tr></thead><tbody>
+   ${Y.ms.map((s,i)=>{const pt=patMes(yearSel+'-'+pad(i+1));return`<tr><th class="lh"><button class="chip mini" data-tm2="${yearSel}-${pad(i+1)}">${MES[i].toUpperCase()}</button></th><td class="neg">${s?fv(s.g):''}</td><td style="color:#002060">${s?fv(s.r):''}</td><td style="color:${s&&s.r-s.g<0?'#c00000':'#0070c0'}">${s?fv(s.r-s.g)||'0,00':''}</td><td>${pt?fv(pt.b):''}</td><td>${pt?.l!=null?fv(pt.l):''}</td><td style="color:${corA(PA.d[i])}">${PA.d[i]!=null?fv(PA.d[i])||'0,00':''}</td></tr>`}).join('')}
+   <tr class="tot"><td>GERAL</td><td>${fv(Y.g)}</td><td>${fv(Y.r)}</td><td style="color:${corA(sl)}">${fv(sl)}</td><td></td><td></td><td style="color:${corA(PA.t)}">${PA.t!=null?fv(PA.t)||'0,00':''}</td></tr><tr class="tot"><td>MÉDIA</td><td>${fv(Y.n?Y.g/Y.n:0)}</td><td>${fv(Y.n?Y.r/Y.n:0)}</td><td></td><td></td><td></td><td></td></tr></tbody></table></section></div>
+   <p class="hint wrap" style="max-width:none"><b>Mudou no mês</b>: quanto o patrimônio bruto subiu (azul) ou caiu (vermelho). A soma, no GERAL, é o resultado do ano. <b>Saldo</b> é só entrou menos saiu da conta: nele, aplicar dinheiro conta como gasto e resgatar conta como receita, por isso os dois podem ser diferentes.</p>
    <div class="wrap"><h2>Mês a mês</h2>
    <div class="cols">${Y.ms.map((s,i)=>`<div title="${MS[i]}: saiu ${s?brl(s.g):'-'} · entrou ${s?brl(s.r):'-'}"><i style="height:${s?s.g/mx*100:0}%"></i><i class="r" style="height:${s?s.r/mx*100:0}%"></i></div>`).join('')}</div>
    <div class="colx">${MS.map(m=>`<span>${m}</span>`).join('')}</div><div class="leg"><span><i></i>Saiu</span><span><i class="r"></i>Entrou</span></div>
    <h2>Categorias: ${yearSel} vs ${yearSel-1}</h2>
    ${cats.length?`<div class="bars">${cats.map(c=>`<div class="bar"><span>${esc(catName(c))}</span><i style="display:grid;gap:2px;background:none;height:auto"><i><em style="width:${(Y.cat[c]||0)/mc*100}%"></em></i><i><em style="width:${(P.cat[c]||0)/mc*100}%;background:var(--mut)"></em></i></i><b>${brl(Y.cat[c]||0)}<br><span class="hint">${brl(P.cat[c]||0)}</span></b></div>`).join('')}</div>`:'<p class="hint">Sem categorias para este ano.</p>'}
-   <h2>Todos os anos</h2><div class="scroll"><table><thead><tr><th>Ano</th><th>Saiu</th><th>Entrou</th><th>Saldo</th><th>Média/mês</th></tr></thead><tbody>
-   ${rows.map(r=>`<tr class="${r.y===yearSel?'cur':''}"><td><button class="chip" data-ys="${r.y}">${r.y}</button></td><td>${brl(r.g)}</td><td>${brl(r.r)}</td><td style="color:${r.r-r.g<0?'var(--red)':'inherit'}">${brl(r.r-r.g)}</td><td>${brl(r.n?r.g/r.n:0)}</td></tr>`).join('')}
+   <h2>Todos os anos</h2><div class="scroll"><table><thead><tr><th>Ano</th><th>Saiu</th><th>Entrou</th><th>Saldo</th><th>Patrimônio</th><th>Média/mês</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr class="${r.y===yearSel?'cur':''}"><td><button class="chip" data-ys="${r.y}">${r.y}</button></td><td>${brl(r.g)}</td><td>${brl(r.r)}</td><td style="color:${r.r-r.g<0?'var(--red)':'inherit'}">${brl(r.r-r.g)}</td><td style="color:${corA(r.pa)}">${r.pa!=null?brl(r.pa):''}</td><td>${brl(r.n?r.g/r.n:0)}</td></tr>`).join('')}
    </tbody></table></div><p class="hint">Todos os anos vêm dos lançamentos importados das planilhas (fev/2012 em diante).</p></div>`;
 }
 
