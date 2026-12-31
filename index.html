@@ -146,7 +146,7 @@ table.xl:not(.sum) .cell{padding:1px 4px}
 td.cn .cell{color:#999}td.co .cell{color:#000;font-weight:700;background:#fde9d9}
 .xtot b{white-space:nowrap}
 /* antecipar parcelas */
-#dlgAnt,#dlgInv,#dlgSal{width:min(720px,calc(100vw - 20px))}#iNovo[hidden],#iHist[hidden]{display:none}.ihs table{width:100%}#iLin input{min-height:32px;width:100%;text-align:end}
+#kDel[hidden]{display:none}.hero .chip{background:#fff}.hero .chip.on{background:var(--ink)}#dlgAnt,#dlgInv,#dlgSal,#dlgVia{width:min(720px,calc(100vw - 20px))}#iNovo[hidden],#iHist[hidden]{display:none}.ihs table{width:100%}#iLin input{min-height:32px;width:100%;text-align:end}
 .al{display:grid;gap:0;border:1px solid var(--line);border-radius:8px;max-height:46dvh;overflow:auto}
 .ai{border-bottom:1px solid var(--line);padding:4px 12px}.ai:last-child{border:0}.ai.on{background:#f3f9ef;color:#000}
 .ah{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600;cursor:pointer}.ah input{width:22px;height:22px;min-height:0;flex:none}
@@ -242,6 +242,19 @@ tr.sec .chip{margin-inline-start:8px}
  <p id="rFalta" style="margin:0;font-weight:700"></p>
  <p class="hint" id="rMsg" role="status" style="margin:0"></p>
  <div class="acts"><button type="button" class="btn r" id="rDel">Excluir</button><button type="button" class="btn g" id="rCancel">Cancelar</button><button class="btn">Salvar</button></div>
+</form></dialog>
+<dialog id="dlgCtl"><form id="frmK" method="dialog">
+ <h3 id="kTitle"></h3><p class="hint" id="kNota" style="margin:0"></p>
+ <div class="two" id="kCampos"></div>
+ <p class="hint" id="kMsg" role="status" style="margin:0;color:var(--red)"></p>
+ <div class="acts"><button type="button" class="btn r" id="kDel">Excluir</button><button type="button" class="btn g" id="kCancel">Cancelar</button><button class="btn">Salvar</button></div>
+</form></dialog>
+<dialog id="dlgVia"><form id="frmW" method="dialog">
+ <h3 id="wTitle"></h3>
+ <label>Procurar em outros dias<input id="wQ" type="search" placeholder="ex.: hotel, passagem" autocomplete="off"></label>
+ <div class="al" id="wLista"></div>
+ <p id="wTot" role="status" style="margin:0;font-weight:700"></p>
+ <div class="acts"><button type="button" class="btn g" id="wTodos">Marcar todos</button><button type="button" class="btn g" id="wCancel">Cancelar</button><button class="btn">Incluir</button></div>
 </form></dialog>
 <dialog id="dlgSal"><form id="frmS" method="dialog">
  <h3>Atualizar saldos</h3>
@@ -446,7 +459,7 @@ function renderTabs(){
   const y=view==='anos'||view==='invest'?yearSel:+cur.slice(0,4);
   let h=`<button class="ar ya" data-ty="-1" aria-label="Ano anterior" title="Ano anterior">◂</button>${view==='mes'?'<button class="ar" data-tn="-1" aria-label="Mês anterior" title="Mês anterior">◂</button>':''}<span class="yr">${y}</span>${view==='mes'?'<button class="ar" data-tn="1" aria-label="Próximo mês" title="Próximo mês">▸</button>':''}<button class="ar yp" data-ty="1" aria-label="Próximo ano" title="Próximo ano">▸</button>`;
   h+=MES.map((m,i)=>{const ym=y+'-'+pad(i+1);return`<button data-tm="${ym}" class="${view==='mes'&&cur===ym?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`}).join('');
-  h+=`<span class="gap"></span>`+[['anos','Final'],['invest','Investimentos'],['patrimonio','Patrimônio'],['busca','Busca']].map(([v,n])=>`<button data-tv="${v}" class="${view===v?'on':''}">${n}</button>`).join('');
+  h+=`<span class="gap"></span>`+[['anos','Final'],['invest','Investimentos'],['patrimonio','Patrimônio'],['controles','Controles'],['busca','Busca']].map(([v,n])=>`<button data-tv="${v}" class="${view===v?'on':''}">${n}</button>`).join('');
   const T=$('tabs'),sl=T.scrollLeft;T.innerHTML=h;T.scrollLeft=sl;
   const on=T.querySelector('.on');if(on&&(on.offsetLeft<T.scrollLeft||on.offsetLeft+on.offsetWidth>T.scrollLeft+T.clientWidth))T.scrollLeft=on.offsetLeft-60;
 }
@@ -459,6 +472,7 @@ function render(){
   else if(view==='anos')m.innerHTML=vAnos();
   else if(view==='invest'){m.innerHTML=vInv();const rb=m.querySelector('.rend').parentNode;rb.scrollLeft=rb.scrollWidth;drawLines()}
   else if(view==='patrimonio'){m.innerHTML=vPat();drawLines()}
+  else if(view==='controles'){m.innerHTML=vCtl();drawLines()}
   else if(view==='busca'){m.innerHTML=vBusca();const s=$('q');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
   else if(view==='conta')m.innerHTML=vConta();
   if(fk){const el=[...m.querySelectorAll('.cell')].find(x=>x.dataset.k===fk);if(el){el.focus({preventScroll:true});el.select()}}
@@ -1081,8 +1095,8 @@ function patMes(ym){
   ct=r2(ct);const liq=r2(ct-ft+inv);return{ct,ft,inv,rc,l:liq,b:r2(liq+rc)};
 }
 function vPat(){
-  const R=D.renda?.lista||[],RC=D.receber?.lista||[],hj=ymOf(today),A=patMes(hj)||{ct:0,ft:0,inv:0,rc:0,l:0,b:0};
-  const pat=[],f0=v=>fv(v)||'0,00',cor=v=>v<0?'neg':'pos';
+  const R=rendaLista(),hj=ymOf(today),A=patMes(hj)||{ct:0,ft:0,inv:0,rc:0,l:0,b:0};
+  const pat=[],cor=v=>v<0?'neg':'pos';
   for(let m=(Object.keys(D.hist?.anos||{}).sort()[0]||hj.slice(0,4))+'-01';m<=hj;m=addM(m,1)){const x=patMes(m);if(x)pat.push({m,...x})}
   const ult=pat.slice(-13).map((x,i,a)=>({...x,d:i?r2(x.b-a[i-1].b):null})).slice(-12).reverse();
   const rr=R.slice(-36);
@@ -1096,9 +1110,7 @@ function vPat(){
    <section class="blk"><table class="xl sum"><caption>ÚLTIMOS 12 MESES</caption><thead><tr><th></th><th>BRUTO</th><th>LÍQUIDO</th><th>MUDOU NO MÊS</th></tr></thead><tbody>
    ${ult.map(x=>`<tr><th class="lh">${esc(MS[+x.m.slice(5)-1].toUpperCase()+'/'+x.m.slice(2,4))}</th><td>${fv(x.b)}</td><td>${x.l!=null?fv(x.l):''}</td><td class="${cor(x.d||0)}">${x.d!=null?f0(x.d):''}</td></tr>`).join('')}</tbody></table></section></div>
    <div class="wrap"><h2>Evolução do patrimônio</h2><svg class="line" id="svgPat"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div><p class="hint">Mesmas contas da aba Final. O líquido começa em set/2021, quando você passou a anotar. A queda de mar–jun/2023 está assim na planilha.</p>
-   <div class="grid2"><div><h2>A receber</h2><div class="scroll"><table class="xl sum"><thead><tr><th></th><th class="cu">DATA</th><th>EMPRESTEI</th><th>JÁ PAGOU</th><th>FALTA</th><th></th></tr></thead><tbody>
-   ${RC.map(x=>`<tr><th class="lh">${esc(x.nome)}</th><td class="cu">${fd(x.data)}</td><td>${fv(x.valor)}</td><td>${fv(recPago(x))}</td><td><b>${f0(r2(x.valor-recPago(x)))}</b></td><td><button class="ed" data-rec="${esc(x.id)}" aria-label="Editar ${esc(x.nome)}" title="Editar ou anotar um pagamento">⋯</button></td></tr>`).join('')}
-   <tr class="tot"><td style="text-align:start">TOTAL</td><td class="cu"></td><td>${fv(r2(RC.reduce((a,x)=>a+x.valor,0)))}</td><td>${fv(r2(RC.reduce((a,x)=>a+recPago(x),0)))}</td><td>${f0(r2(RC.reduce((a,x)=>a+x.valor-recPago(x),0)))}</td><td></td></tr></tbody></table></div>
+   <div class="grid2"><div><h2>A receber</h2><div class="scroll">${tabReceber()}</div>
    <p><button class="chip" id="newRec">+ A receber</button></p><p class="hint">Recebeu uma parte? Toque em ⋯ e anote. O dinheiro que entrou continua sendo lançado na conta, como sempre.</p></div>
    <div><h2>Renda</h2><svg class="line" id="svgRenda"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div>
    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Mês</th><th>Líquido</th><th>Bruto</th><th>Base</th></tr></thead><tbody>${R.slice(-12).reverse().map(r=>`<tr><td>${esc(MS[+r.mes.slice(5)-1]+'/'+r.mes.slice(2,4))}</td><td>${brl(r.liq)}</td><td>${brl(r.bruto)}</td><td>${brl(r.base)}</td></tr>`).join('')}</tbody></table></div></div></div></div>`;
@@ -1318,6 +1330,149 @@ $('frmS').addEventListener('submit',async e=>{e.preventDefault();const d=$('sDat
   if(!n){$('sMsg').textContent='Digite pelo menos um saldo.';return}
   $('dlgSal').close();await invSalva(doc);toast(n+(n>1?' saldos atualizados':' saldo atualizado'))});
 
+// ---------- controles: um quadro para cada item (financiamento, seguro, viagens…). Nomes, colunas e valores vêm do banco ----------
+let ctlSel='div',ctlAno=null,ctlVia=null;
+const CT=()=>D.controles?.lista||[],ctlAt=()=>CT().find(x=>x.id===ctlSel),soma=(a,f)=>r2(a.reduce((s,x)=>s+(+f(x)||0),0));
+const FINC=[['q','QUOTA'],['j','JUROS'],['a','AMORTIZAÇÃO'],['s','SEGURO'],['t','TAXA ADM'],['mu','MULTA'],['d','TOTAL DIF'],['k','CORREÇÃO MON.'],['p','PAGO'],['n','SALDO DEVEDOR']];
+const finTot=v=>r2((v.j||0)+(v.a||0)+(v.s||0)+(v.t||0)+(v.mu||0)-(v.d||0));
+// mês pago no lançamento (mesma regra das contas fixas) e ainda não escrito no controle
+function ctlAuto(C,ym){const f=(D.fixas?.lista||[]).find(x=>x.id===C.fixa&&x.ativo);if(!f)return 0;const st=fixaStatus(ym);return fxValor(f,ym,st)||(st[f.id]?prevOf(f,ym):0)}
+function ctlLin(C){const o=Object.entries(C.l||{}).map(([m,v])=>({m,v}));
+  if(C.auto&&C.desde)for(let m=C.desde,h=ymOf(today);m<=h;m=addM(m,1))if(!C.l[m]){const v=ctlAuto(C,m);if(v)o.push({m,v:{[C.auto]:v},au:1})}
+  return o.sort((a,b)=>a.m<b.m?-1:1)}
+const ctlVal=(C,v)=>C.tipo==='fin'?v.p||0:soma(C.cols,c=>v[c[0]]);
+const ctlFalta=C=>{const ms=Object.keys(C.l||{}).sort(),r=[];if(ms.length&&C.fixa)for(let m=addM(ms[ms.length-1],1),h=ymOf(today);m<=h;m=addM(m,1))r.push(m);return r};
+const ymC=m=>MS[+m.slice(5)-1].toUpperCase()+'/'+m.slice(2,4);
+const f0=v=>fv(v)||'0,00';
+const kpi=(t,v,s)=>`<div class="kpi"><span>${esc(t)}</span><b>${v}</b>${s?`<small>${esc(s)}</small>`:''}</div>`;
+const edB=(ct,n)=>`<button class="ed" data-ct="${esc(ct)}" aria-label="Editar ${esc(n)}" title="Editar">⋯</button>`;
+// a renda líquida dos meses novos sai do quadro de recebidos
+const liqDe=ym=>soma(items(ym).filter(i=>i.t==='e'&&['SAL','ADT','VR','BON'].includes(i.cat)),i=>i.v);
+function rendaLista(){const R=(D.renda?.lista||[]).map(r=>({...r,liq:r.liq??(liqDe(r.mes)||null)})),tem=new Set(R.map(r=>r.mes)),u=[...tem].sort().pop();
+  if(u)for(let m=addM(u,1),h=ymOf(today);m<=h;m=addM(m,1))if(!tem.has(m)){const l=liqDe(m);if(l)R.push({mes:m,liq:l,base:R[R.length-1]?.base??null,bruto:null})}
+  return R.sort((a,b)=>a.mes<b.mes?-1:1)}
+const tabReceber=()=>{const RC=D.receber?.lista||[];return`<table class="xl sum"><thead><tr><th></th><th class="cu">DATA</th><th>EMPRESTEI</th><th>JÁ PAGOU</th><th>FALTA</th><th></th></tr></thead><tbody>
+   ${RC.map(x=>`<tr><th class="lh">${esc(x.nome)}</th><td class="cu">${fd(x.data)}</td><td>${fv(x.valor)}</td><td>${fv(recPago(x))}</td><td><b>${f0(r2(x.valor-recPago(x)))}</b></td><td><button class="ed" data-rec="${esc(x.id)}" aria-label="Editar ${esc(x.nome)}" title="Editar ou anotar um pagamento">⋯</button></td></tr>`).join('')}
+   <tr class="tot"><td style="text-align:start">TOTAL</td><td class="cu"></td><td>${fv(soma(RC,x=>x.valor))}</td><td>${fv(soma(RC,recPago))}</td><td>${f0(soma(RC,x=>x.valor-recPago(x)))}</td><td></td></tr></tbody></table>`};
+// quadro "por ano": tocar no ano abre os meses dele
+const porAno=(ys,cols,f)=>`<section class="blk"><table class="xl sum"><caption>POR ANO</caption><thead><tr><th>ANO</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${ys.map(y=>`<tr${y===ctlAno?' class="qz"':''}><th class="lh"><button class="chip mini${y===ctlAno?' on':''}" data-ct="ano:${y}">${y}</button></th>${f(y).map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+const anoOk=ys=>{if(!ys.includes(ctlAno))ctlAno=ys[0]};
+function ctlMes(C){
+  const L=ctlLin(C),ys=[...new Set(L.map(x=>x.m.slice(0,4)))].reverse(),un=C.cols.length===1,emp=C.tipo==='emp';anoOk(ys);
+  const la=L.filter(x=>x.m.slice(0,4)===ctlAno),tot=soma(L,x=>ctlVal(C,x.v)),u=L[L.length-1],pv=x=>L[L.indexOf(x)-1];
+  const pess=emp?C.cols.map(c=>({n:c[1],t:soma(L,x=>x.v[c[0]]),e:soma(C.mov,m=>m.q===c[1]?m.v:0)})):[];
+  const seta=x=>{const a=pv(x)?.v[C.cols[0][0]],b=x.v[C.cols[0][0]];return a&&b&&a!==b?((b-a)/a*100).toFixed(1).replace('.',',')+'%':''};
+  return[emp?kpi('Eu recebi',k(pess[0].t),'de rendimento'):kpi('Já paguei',k(tot),'desde '+ymC(L[0].m).toLowerCase()),emp?kpi('Todos receberam',k(tot)):kpi('Em '+ctlAno,k(soma(la,x=>ctlVal(C,x.v))),la.length+(la.length>1?' meses':' mês')),emp?kpi('Aplicado',k(soma(C.mov,m=>m.v)),'último rendimento em '+ymC(u.m).toLowerCase()):kpi('Último mês',brl(ctlVal(C,u.v)),ymC(u.m).toLowerCase()),
+  `<div class="blocks">${porAno(ys,emp?[...C.cols.map(c=>c[1].toUpperCase()),'TOTAL']:['TOTAL','MÉDIA/MÊS'],y=>{const l=L.filter(x=>x.m.slice(0,4)===y),t=soma(l,x=>ctlVal(C,x.v));return emp?[...C.cols.map(c=>fv(soma(l,x=>x.v[c[0]]))),fv(t)]:[fv(t),fv(r2(t/l.length))]})}
+  <section class="blk"><table class="xl sum"><caption>${esc(C.nome.toUpperCase())} ${ctlAno}</caption><thead><tr><th>MÊS</th>${C.cols.map(c=>`<th>${esc(c[1].toUpperCase())}</th>`).join('')}${un?'':'<th>TOTAL</th>'}${emp?'':'<th>AUMENTO</th>'}<th></th></tr></thead><tbody>
+  ${la.map(x=>`<tr><th class="lh">${ymC(x.m)}${x.au?' <span class="hint" title="Veio do lançamento do mês">✓ lançado</span>':''}</th>${C.cols.map(c=>`<td>${fv(x.v[c[0]])}</td>`).join('')}${un?'':`<td><b>${fv(ctlVal(C,x.v))||'0,00'}</b></td>`}${emp?'':`<td class="neg">${seta(x)}</td>`}<td>${edB('mes:'+x.m,ymC(x.m))}</td></tr>`).join('')}
+  <tr class="tot"><td style="text-align:start">TOTAL</td>${C.cols.map(c=>`<td>${fv(soma(la,x=>x.v[c[0]]))}</td>`).join('')}${un?'':`<td>${fv(soma(la,x=>ctlVal(C,x.v)))}</td>`}${emp?'':'<td></td>'}<td></td></tr></tbody></table></section>
+  ${emp?`<section class="blk"><table class="xl sum"><caption>ENTRADAS E SAÍDAS DO EMPRÉSTIMO</caption><thead><tr><th>DATA</th><th>VALOR</th><th>DE QUEM</th><th></th></tr></thead><tbody>${C.mov.map(m=>`<tr><td>${fd(m.data)}</td><td class="${m.v<0?'neg':''}">${fv(m.v)}</td><td style="text-align:start">${esc(m.q)}</td><td>${edB('mov:'+m.id,'movimento de '+fd(m.data))}</td></tr>`).join('')}</tbody></table></section>
+  <section class="blk"><table class="xl sum"><caption>POR PESSOA</caption><thead><tr><th></th><th>APLICADO</th><th>RENDE/MÊS</th><th>JÁ RECEBEU</th></tr></thead><tbody>${pess.map(p=>`<tr><th class="lh">${esc(p.n)}</th><td>${f0(p.e)}</td><td>${f0(r2(p.e*C.taxa))}</td><td>${f0(p.t)}</td></tr>`).join('')}<tr class="tot"><td style="text-align:start">TOTAL</td><td>${f0(soma(pess,p=>p.e))}</td><td>${f0(soma(pess,p=>p.e*C.taxa))}</td><td>${f0(tot)}</td></tr></tbody></table></section>`:''}</div>
+  <div class="wrap"><p><button class="chip" data-ct="mes:">+ Mês</button>${emp?' <button class="chip" data-ct="mov:">+ Entrada ou saída</button>':''}</p>${C.auto?'<p class="hint">Quando você lança o pagamento no mês, ele aparece aqui sozinho. Use ⋯ só para corrigir ou completar.</p>':''}</div>`]}
+function ctlFin(C){
+  const L=ctlLin(C),ys=[...new Set(L.map(x=>x.m.slice(0,4)))].reverse();anoOk(ys);
+  const la=L.filter(x=>x.m.slice(0,4)===ctlAno),u=[...L].reverse().find(x=>x.v.n),pg=soma(L,x=>x.v.p),fg=soma(C.fgts||[],x=>x.amort),am=soma(L,x=>x.v.a),fa=ctlFalta(C),fx=(D.fixas?.lista||[]).find(f=>f.id===C.fixa),cor=soma(L,x=>x.v.k);
+  const ant=x=>L[L.indexOf(x)-1]?.v.n,real=x=>x.v.n&&ant(x)?r2(x.v.n-ant(x)):0;
+  return[kpi('Já paguei',k(pg),L.length+' parcelas'),kpi('Ainda devo',u?k(u.v.n):'–',u?'em '+ymC(u.m).toLowerCase():''),kpi('FGTS usado',k(fg)),
+  `${fa.length?`<div class="wrap" style="max-width:none"><p style="margin:12px 0 0"><b>Falta preencher:</b> ${fa.map(m=>`<button class="chip mini" data-ct="mes:${m}">${ymC(m)}</button>`).join(' ')}</p><p class="hint">Os números vêm do app do banco. ${fx?'O que saiu da conta para “'+esc(fx.nome)+'”: '+(fa.map(m=>[m,fxValor(fx,m,fixaStatus(m))]).filter(x=>x[1]).map(x=>ymC(x[0]).toLowerCase()+' '+fv(x[1])).join(' · ')||'nada ainda')+'.':''}</p></div>`:''}
+  <div class="blocks">${porAno(ys,['PAGO','JUROS','AMORTIZAÇÃO'],y=>{const l=L.filter(x=>x.m.slice(0,4)===y);return[fv(soma(l,x=>x.v.p)),fv(soma(l,x=>x.v.j)),fv(soma(l,x=>x.v.a))]})}
+  <section class="blk"><table class="xl sum"><caption>RESUMO</caption><tbody><tr><th class="lh">Devedor inicial</th><td>${fv(C.devedor)}</td></tr><tr><th class="lh">FGTS usado</th><td>${fv(fg)}</td></tr><tr><th class="lh">Amortizado nas parcelas</th><td>${fv(am)}</td></tr><tr><th class="lh">Correção monetária</th><td>${fv(cor)}</td></tr><tr><th class="lh">Juros pagos</th><td>${fv(soma(L,x=>x.v.j))}</td></tr><tr><th class="lh">Prazo contratado</th><td>${C.prazo} meses</td></tr><tr class="tot"><td style="text-align:start">SALDO DEVEDOR</td><td>${u?fv(u.v.n):''}</td></tr></tbody></table></section>
+  <section class="blk"><table class="xl sum"><caption>USO DO FGTS</caption><thead><tr><th>DATA</th><th>AMORTIZOU</th><th>UTILIZADO</th><th>TIPO</th><th></th></tr></thead><tbody>${(C.fgts||[]).map(g=>`<tr><td>${fd(g.data)}</td><td>${fv(g.amort)}</td><td>${fv(g.usado)}</td><td>${esc(g.tipo)}</td><td>${edB('fg:'+g.id,'FGTS de '+fd(g.data))}</td></tr>`).join('')}</tbody></table></section>
+  <section class="blk"><table class="xl sum"><caption>${esc(C.nome.toUpperCase())} ${ctlAno}</caption><thead><tr><th>MÊS</th><th></th><th>PAGO</th><th>SALDO DEVEDOR</th><th>BAIXOU</th><th>JUROS</th><th>AMORTIZAÇÃO</th><th>PRESTAÇÃO</th><th>SEGURO</th><th>TAXA ADM</th><th>MULTA</th><th>TOTAL</th><th>DIF</th><th>CORREÇÃO MON.</th><th>QUOTA</th></tr></thead><tbody>
+  ${la.map(x=>{const v=x.v,t=finTot(v);return`<tr><th class="lh">${ymC(x.m)}</th><td>${edB('mes:'+x.m,ymC(x.m))}</td><td><b>${fv(v.p)}</b></td><td>${fv(v.n)}</td><td>${fv(-real(x))}</td><td>${fv(v.j)}</td><td>${fv(v.a)}</td><td>${fv(r2((v.j||0)+(v.a||0)))}</td><td>${fv(v.s)}</td><td>${fv(v.t)}</td><td>${fv(v.mu)}</td><td>${fv(t)}</td><td>${fv(r2((v.p||0)-t))}</td><td>${fv(v.k)}</td><td>${esc((v.q||'').replace('|',' de '))}</td></tr>`}).join('')}
+  <tr class="tot"><td style="text-align:start">TOTAL</td><td></td><td>${fv(soma(la,x=>x.v.p))}</td><td></td><td>${fv(-soma(la,real))}</td><td>${fv(soma(la,x=>x.v.j))}</td><td>${fv(soma(la,x=>x.v.a))}</td><td>${fv(soma(la,x=>(x.v.j||0)+(x.v.a||0)))}</td><td>${fv(soma(la,x=>x.v.s))}</td><td>${fv(soma(la,x=>x.v.t))}</td><td>${fv(soma(la,x=>x.v.mu))}</td><td>${fv(soma(la,x=>finTot(x.v)))}</td><td></td><td>${fv(soma(la,x=>x.v.k))}</td><td></td></tr></tbody></table></section></div>
+  <div class="wrap"><p><button class="chip" data-ct="mes:">+ Mês</button> <button class="chip" data-ct="fg:">+ Uso do FGTS</button></p></div>`]}
+const viaT=t=>soma(t.itens,i=>i.v),viaD=t=>Math.max(1,Math.round((new Date(t.ate)-new Date(t.de))/864e5)),viaO=C=>[...C.lista].sort((a,b)=>a.de<b.de?1:-1);
+function ctlVia_(C){
+  const V=viaO(C);if(!V.some(t=>t.id===ctlVia))ctlVia=V[0]?.id;const t=V.find(x=>x.id===ctlVia);
+  const tt=soma(V,viaT),at=t?t.itens:[];
+  return[kpi('Todas as viagens',k(tt),V.length+(V.length===1?' viagem':' viagens')),t?kpi(t.nome,k(viaT(t)),viaD(t)+' diárias'):'',t?kpi('Por dia',k(viaT(t)/viaD(t))):'',
+  `<div class="blocks"><section class="blk"><table class="xl sum"><caption>VIAGENS</caption><thead><tr><th></th><th>IDA</th><th class="cu">VOLTA</th><th class="cu">DIÁRIAS</th><th>TOTAL</th><th>POR DIA</th><th></th></tr></thead><tbody>${V.map(x=>`<tr${x===t?' class="qz"':''}><th class="lh"><button class="chip mini${x===t?' on':''}" data-ct="ver:${esc(x.id)}">${esc(x.nome)}</button></th><td>${fd(x.de)}</td><td class="cu">${fd(x.ate)}</td><td class="cu">${viaD(x)}</td><td><b>${f0(viaT(x))}</b></td><td>${f0(r2(viaT(x)/viaD(x)))}</td><td>${edB('via:'+x.id,x.nome)}</td></tr>`).join('')}</tbody></table></section>
+  ${t?`<section class="blk"><table class="xl sum"><caption>${esc(t.nome)} · ${fd(t.de)} a ${fd(t.ate)}</caption><thead><tr><th>DIA</th><th>GASTO</th><th>VALOR</th><th></th></tr></thead><tbody>${at.map(i=>`<tr><td>${i.d||''}</td><td style="text-align:start;white-space:normal">${esc(i.o)}</td><td class="${i.v<0?'pos':''}">${fv(i.v)}</td><td>${edB('it:'+i.id,i.o)}</td></tr>`).join('')}<tr class="tot"><td></td><td style="text-align:start">TOTAL</td><td>${f0(viaT(t))}</td><td></td></tr></tbody></table></section>`:''}</div>
+  <div class="wrap"><p>${t?'<button class="chip" data-ct="busca:">Trazer dos lançamentos</button> <button class="chip" data-ct="it:">+ Gasto</button> ':''}<button class="chip" data-ct="via:">+ Viagem</button></p><p class="hint">“Trazer dos lançamentos” mostra o que você já lançou nos dias da viagem: é só marcar o que faz parte dela. Isso não muda os lançamentos do mês.</p></div>`]}
+const cotA=q=>((q.ar||0)+(q.ai||0))/q.am,cotB=q=>(q.gr??q.gx*q.bd/q.bx)/q.gm;
+const f4=v=>isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:4}):'';
+function ctlCot(C){const L=[...C.lista].sort((a,b)=>a.data<b.data?1:-1),u=L[0],df=q=>(cotB(q)-cotA(q))/cotA(q);
+  return[u?kpi(u.l,(Math.abs(df(u))*100).toFixed(1).replace('.',',')+'%',(df(u)<0?u.bn:u.an)+' saiu mais barato'):'','','',
+  `<div class="blocks">${L.map(q=>`<section class="blk"><table class="xl sum"><caption>${esc(q.l)} · ${fd(q.data)} ${edB('cot:'+q.id,q.l)}</caption><thead><tr><th></th><th>${esc(q.moeda.toUpperCase())}</th><th>CUSTOU (R$)</th><th>COTAÇÃO</th></tr></thead><tbody><tr><th class="lh">${esc(q.an)}</th><td>${fv(q.am)}</td><td>${fv(r2(cotA(q)*q.am))}</td><td>${f4(cotA(q))}</td></tr><tr><th class="lh">${esc(q.bn)}</th><td>${fv(q.gm)}</td><td>${fv(r2(cotB(q)*q.gm))}</td><td>${f4(cotB(q))}</td></tr><tr class="tot"><td colspan="3" style="text-align:start">DIFERENÇA ${esc(q.bn)} x ${esc(q.an)}</td><td class="${df(q)<0?'pos':'neg'}">${(df(q)*100).toFixed(1).replace('.',',')}%</td></tr></tbody></table></section>`).join('')}</div><div class="wrap"><p><button class="chip" data-ct="cot:">+ Cotação</button></p></div>`]}
+function ctlRenda(){
+  const R=rendaLista(),EX=D.renda?.extra||{},ys=[...new Set(R.map(r=>r.mes.slice(0,4)))].reverse(),N=['Férias','13º','PLR'];anoOk(ys);
+  const de=y=>R.filter(r=>r.mes.slice(0,4)===y),ex=y=>EX[y]||[],tt=y=>r2(soma(de(y),r=>r.liq)+soma(ex(y),v=>v)),md=(l,c)=>{const z=l.filter(r=>r[c]);return z.length?r2(soma(z,r=>r[c])/z.length):0},la=de(ctlAno),i0=ys.indexOf(ctlAno),at=tt(ctlAno),an=ys[i0+1]?tt(ys[i0+1]):0;
+  lines=[{id:'svgRenda',pts:R.filter(r=>r.liq).map(r=>[r.mes,r.liq]),pts2:R.filter(r=>r.bruto).map(r=>[r.mes,r.bruto])}];
+  return[kpi('Recebi em '+ctlAno,k(at),an?(at>=an?'+':'−')+(Math.abs(at/an-1)*100).toFixed(0)+'% que em '+ys[i0+1]:''),kpi('Média líquida',k(md(la,'liq')),'por mês'),kpi('Salário base',k(la.filter(r=>r.base).pop()?.base||0)),
+  `<div class="blocks">${porAno(ys,['LÍQUIDO + EXTRAS','MÉDIA LÍQUIDA','MÉDIA BRUTA'],y=>[fv(tt(y)),fv(md(de(y),'liq')),fv(md(de(y),'bruto'))])}
+  <section class="blk"><table class="xl sum"><caption>RENDA ${ctlAno}</caption><thead><tr><th>MÊS</th><th>LÍQUIDO</th><th>BRUTO</th><th>BASE</th><th>AUMENTO</th><th></th></tr></thead><tbody>${la.map(r=>{const a=R[R.indexOf(r)-1]?.base;return`<tr><th class="lh">${ymC(r.mes)}</th><td>${fv(r.liq)}</td><td>${fv(r.bruto)}</td><td>${fv(r.base)}</td><td class="pos">${a&&r.base&&a!==r.base?((r.base-a)/a*100).toFixed(1).replace('.',',')+'%':''}</td><td>${edB('ren:'+r.mes,ymC(r.mes))}</td></tr>`}).join('')}
+  ${N.map((n,i)=>`<tr><th class="lh">${n}</th><td>${fv(ex(ctlAno)[i])}</td><td></td><td></td><td></td><td>${edB('rex:'+ctlAno,n)}</td></tr>`).join('')}
+  <tr class="tot"><td style="text-align:start">MÉDIA</td><td>${fv(md(la,'liq'))}</td><td>${fv(md(la,'bruto'))}</td><td>${fv(md(la,'base'))}</td><td></td><td></td></tr><tr class="tot"><td style="text-align:start">TOTAL</td><td>${fv(at)}</td><td></td><td></td><td></td><td></td></tr></tbody></table></section></div>
+  <div class="wrap"><svg class="line" id="svgRenda"></svg><div class="leg"><span><i></i>Líquido</span><span><i style="background:var(--mut)"></i>Bruto</span></div><p class="hint">O líquido vem do quadro de recebidos (salário, adiantamento, vale e bônus). Bruto e base você digita em ⋯.</p></div>`]}
+function ctlGasto(){
+  const ys=[...new Set([...Object.keys(D.hist?.anos||{}),...Object.keys(D).filter(x=>/^m\d/.test(x)&&D[x].itens.length).map(x=>x.slice(1,5))])].filter(y=>Array.from({length:12},(_,i)=>monthSum(y+'-'+pad(i+1))).some(s=>s&&Object.keys(s.cat).length)).sort().reverse(),h=ymOf(today);anoOk(ys.includes(ctlAno)?ys:ys.filter(y=>y<=h.slice(0,4)));
+  const mm=y=>Array.from({length:12},(_,i)=>({m:y+'-'+pad(i+1),c:monthSum(y+'-'+pad(i+1))?.cat||{}})),fora='TB',cs=cfg().cats.map(c=>c.k).filter(c=>[ctlAno,...ys.slice(0,6)].some(y=>mm(y).some(x=>x.c[c]))),tem=cs.includes(fora),sem=x=>soma(cs,c=>c===fora?0:x.c[c]);
+  const M=mm(ctlAno),nm=l=>Math.max(1,l.filter(x=>x.m<=h&&Object.keys(x.c).length).length),n=nm(M),Mh=M.filter(x=>x.m<=h||ctlAno>h.slice(0,4)),T=cs.map(c=>[c,soma(M,x=>x.c[c])]),mx=[...T].sort((a,b)=>b[1]-a[1])[0],tot=soma(M,sem);
+  return[kpi('Gastei em '+ctlAno,k(tot),tem?'sem '+catName(fora).toLowerCase():''),kpi('Média',k(soma(Mh,sem)/n),'por mês'),kpi('Onde mais gastei',esc(catName(mx[0])),brl(mx[1])),
+  `<div class="blocks"><section class="blk"><table class="xl sum"><caption>GASTO POR CATEGORIA ${ctlAno}</caption><thead><tr><th></th>${cs.map(c=>`<th>${esc(catName(c).toUpperCase())}</th>`).join('')}<th>TOTAL${tem?' SEM '+esc(catName(fora).toUpperCase()):''}</th></tr></thead><tbody>${M.map(x=>`<tr><th class="lh">${ymC(x.m)}</th>${cs.map(c=>`<td>${fv(x.c[c])}</td>`).join('')}<td><b>${fv(sem(x))}</b></td></tr>`).join('')}
+  <tr class="tot"><td style="text-align:start">MÉDIA</td>${cs.map(c=>`<td>${fv(r2(soma(Mh,x=>x.c[c])/n))}</td>`).join('')}<td>${fv(r2(soma(Mh,sem)/n))}</td></tr><tr class="tot"><td style="text-align:start">TOTAL</td>${T.map(t=>`<td>${fv(t[1])}</td>`).join('')}<td>${fv(tot)}</td></tr></tbody></table></section>
+  ${porAno(ys,[...cs.map(c=>catName(c).toUpperCase()),'TOTAL','MÉDIA/MÊS'],y=>{const l=mm(y),t=soma(l,sem);return[...cs.map(c=>fv(soma(l,x=>x.c[c]))),`<b>${fv(t)}</b>`,fv(r2(soma(l.filter(x=>x.m<=h),sem)/nm(l)))]})}</div>
+  <p class="hint wrap" style="max-width:none">Sai dos seus lançamentos pelo CAT. Os meses que ainda não chegaram mostram só as parcelas já lançadas.</p>`]}
+function vCtl(){
+  const fixos=[['div','Dívidas'],['ren','Renda'],['gas','Gasto']],C=ctlAt();if(!C&&!fixos.some(f=>f[0]===ctlSel))ctlSel='div';lines=[];
+  const RC=D.receber?.lista||[];
+  const[a,b,c,corpo]=C?({mes:ctlMes,emp:ctlMes,fin:ctlFin,via:ctlVia_,cot:ctlCot}[C.tipo])(C):ctlSel==='ren'?ctlRenda():ctlSel==='gas'?ctlGasto():
+   [kpi('Falta receber',k(soma(RC,x=>x.valor-recPago(x)))),kpi('Emprestei',k(soma(RC,x=>x.valor))),kpi('Já me pagaram',k(soma(RC,recPago))),`<div class="blocks"><section class="blk">${tabReceber()}</section></div><div class="wrap"><p><button class="chip" id="newRec">+ A receber</button></p><p class="hint">Recebeu uma parte? Toque em ⋯ e anote. É o mesmo quadro que aparece em Patrimônio.</p></div>`];
+  return`<section class="hero"><div class="wrap"><h2 style="font-size:34px">Controles</h2><div class="chips" style="margin-top:12px">${[...fixos,...CT().map(x=>[x.id,x.nome])].map(([i,n])=>`<button class="chip${i===ctlSel?' on':''}" data-ct="sel:${esc(i)}">${esc(n)}</button>`).join('')}</div><div class="kpis">${a}${b}${c}</div></div></section>${corpo}`}
+// ficha única para todos os controles. campos: {k,n,t:num|txt|date|month|sel,v,op}
+let KF=null;
+function ctlForm(t,campos,salva,apaga,nota){KF={campos,salva,apaga};$('kTitle').textContent=t;$('kMsg').textContent='';$('kNota').textContent=nota||'';$('kDel').hidden=!apaga;
+  $('kCampos').innerHTML=campos.map((c,i)=>`<label>${esc(c.n)}${c.t==='sel'?`<select id="k${i}">${c.op.map(o=>`<option${o===c.v?' selected':''}>${esc(o)}</option>`).join('')}</select>`:`<input id="k${i}" ${c.t==='num'?'inputmode="decimal"':c.t==='txt'?'':'type="'+c.t+'"'} value="${esc(c.t==='num'?(c.v==null?'':fv(c.v)||'0,00'):c.v??'')}"${c.ro?' readonly':''}${c.req?' required':''}>`}</label>`).join('');$('dlgCtl').showModal()}
+$('kCancel').onclick=()=>$('dlgCtl').close();
+$('frmK').addEventListener('submit',async e=>{e.preventDefault();const o={};
+  for(const[i,c]of KF.campos.entries()){const t=$('k'+i).value.trim();if(c.t==='num'){const v=t?parseV(t):null;if(t&&isNaN(v)||c.req&&v==null){$('kMsg').textContent='Confira o campo “'+c.n+'”.';return}o[c.k]=v}else{if(c.req&&!t){$('kMsg').textContent='Preencha o campo “'+c.n+'”.';return}o[c.k]=t}}
+  const er=KF.salva(o);if(typeof er==='string'){$('kMsg').textContent=er;return}$('dlgCtl').close();await er});
+$('kDel').onclick=async()=>{if(!confirm('Excluir “'+$('kTitle').textContent+'”?'))return;$('dlgCtl').close();await KF.apaga()};
+async function docSalva(id,muda){const antes=D[id],doc=structuredClone(antes);muda(doc);D[id]=doc;render();try{await save(id,doc)}catch(e){D[id]=antes;render()}}
+const ctlSalva=f=>docSalva('controles',d=>f(d.lista.find(x=>x.id===ctlSel)));
+const novoId=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const limpa=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!=null&&v!==''));
+const mesOk=m=>/^20\d\d-(0[1-9]|1[0-2])$/.test(m);
+function ctlAcao(s){
+  const i=s.indexOf(':'),ac=s.slice(0,i),id=s.slice(i+1),C=ctlAt();
+  const lista=(nome,campos,tit,ord,val)=>{const x=C[nome].find(y=>y.id===id);ctlForm(x?tit(x):tit(null),campos(x||{}),o=>{const er=val?.(o);if(er)return er;return ctlSalva(c=>{const l=c[nome],y=l.find(z=>z.id===id),n=limpa(o);if(y){for(const k of campos({}).map(z=>z.k))delete y[k];Object.assign(y,n)}else{n.id=novoId();if(nome==='lista'&&c.tipo==='via'){n.itens=[];ctlVia=n.id}l.push(n)}if(ord)l.sort((a,b)=>a[ord]<b[ord]?-1:a[ord]>b[ord]?1:0)})},x&&(()=>ctlSalva(c=>{c[nome]=c[nome].filter(y=>y.id!==id)})))};
+  if(ac==='sel'){ctlSel=id;ctlAno=null;render();scrollTo(0,0)}
+  else if(ac==='ano'){ctlAno=id;render()}
+  else if(ac==='ver'){ctlVia=id;render()}
+  else if(ac==='mes'){
+    const L=ctlLin(C),x=L.find(y=>y.m===id),u=L[L.length-1],m=id||addM(u.m,1),st=C.l[id],fin=C.tipo==='fin',v={...(x?.v||{})};
+    if(!x){if(fin){const p=L.filter(y=>y.m<m).pop()?.v.q?.match(/^(\d+)\|(\d+)$/);v.t=u.v.t;v.mu=0;v.q=p?(p[1]-1)+'|'+p[2]:''}else if(C.tipo==='emp')for(const c of C.cols)v[c[0]]=r2(soma(C.mov,z=>z.q===c[1]?z.v:0)*C.taxa)}
+    const cs=fin?FINC:C.cols;
+    ctlForm(C.nome+(x||id?' · '+ymC(m):' · novo mês'),[{k:'m',n:'Mês',t:'month',v:m,ro:!!id,req:1},...cs.map(c=>({k:c[0],n:c[1][0]+c[1].slice(1).toLowerCase(),t:c[0]==='q'&&fin?'txt':'num',v:v[c[0]]}))],o=>{const{m:mm,...r}=o,n=limpa(r);if(fin&&n.q)n.q=n.q.replace(/\s*(\/|de|\|)\s*/,'|');if(!mesOk(mm))return'Digite o mês assim: 2027-01.';if(!id&&C.l[mm])return'Esse mês já existe. Toque em ⋯ nele para mudar.';if(!Object.values(n).some(z=>typeof z==='number'))return'Digite pelo menos um valor.';ctlAno=mm.slice(0,4);return ctlSalva(c=>{c.l[mm]=n})},st&&(()=>ctlSalva(c=>{delete c.l[id]})),x?.au?'Este valor veio do lançamento do mês. Se você salvar, passa a valer o que estiver aqui.':'')}
+  else if(ac==='mov')lista('mov',x=>[{k:'data',n:'Data',t:'date',v:x.data||hojeISO(),req:1},{k:'v',n:'Valor (com − se saiu)',t:'num',v:x.v,req:1},{k:'q',n:'De quem',t:'sel',op:C.cols.map(c=>c[1]),v:x.q}],x=>x?'Movimento de '+fd(x.data):'Nova entrada ou saída','data')
+  else if(ac==='fg')lista('fgts',x=>[{k:'data',n:'Data',t:'date',v:x.data||hojeISO(),req:1},{k:'amort',n:'Total amortizado',t:'num',v:x.amort,req:1},{k:'usado',n:'Utilizado',t:'num',v:x.usado,req:1},{k:'taxa',n:'Taxa da operação',t:'num',v:x.taxa},{k:'morte',n:'Seguro morte',t:'num',v:x.morte},{k:'danos',n:'Seguro danos',t:'num',v:x.danos},{k:'tipo',n:'Tipo',t:'sel',op:['PRAZO','RED PREST.'],v:x.tipo}],x=>x?'FGTS de '+fd(x.data):'Novo uso do FGTS','data')
+  else if(ac==='via')lista('lista',x=>[{k:'nome',n:'Para onde',t:'txt',v:x.nome,req:1},{k:'de',n:'Ida',t:'date',v:x.de||hojeISO(),req:1},{k:'ate',n:'Volta',t:'date',v:x.ate||hojeISO(),req:1}],x=>x?x.nome:'Nova viagem',null,o=>{if(o.ate<o.de)return'A volta está antes da ida.';o.nome=o.nome.toUpperCase();if(C.lista.some(y=>y.id!==id&&norm(y.nome)===norm(o.nome)&&y.de===o.de))return'Essa viagem já existe.'})
+  else if(ac==='cot'){const M=C.lista[C.lista.length-1]||{};lista('lista',x=>[{k:'l',n:'Lugar',t:'txt',v:x.l,req:1},{k:'data',n:'Data',t:'date',v:x.data||hojeISO(),req:1},{k:'moeda',n:'Moeda',t:'txt',v:x.moeda||M.moeda,req:1},{k:'an',n:'Cartão',t:'txt',v:x.an||M.an,req:1},{k:'am',n:'Cartão: valor na moeda',t:'num',v:x.am,req:1},{k:'ar',n:'Cartão: valor em R$',t:'num',v:x.ar,req:1},{k:'ai',n:'Cartão: IOF em R$',t:'num',v:x.ai},{k:'bn',n:'Conta internacional',t:'txt',v:x.bn||M.bn,req:1},{k:'bd',n:'Conta: depositei (R$)',t:'num',v:x.bd,req:1},{k:'bt',n:'Conta: taxa (R$)',t:'num',v:x.bt},{k:'bx',n:'Conta: recebi (dólar ou euro)',t:'num',v:x.bx,req:1},{k:'gm',n:'Compra: valor na moeda',t:'num',v:x.gm,req:1},{k:'gx',n:'Compra: saiu da conta (dólar ou euro)',t:'num',v:x.gx,req:1},...(x.gr!=null?[{k:'gr',n:'Compra: valor em R$',t:'num',v:x.gr}]:[])],x=>x?x.l:'Nova cotação',null,o=>{for(const k of['am','bd','bx','gm'])if(!(o[k]>0))return'Os valores precisam ser maiores que zero.';o.l=o.l.toUpperCase()})}
+  else if(ac==='it'){const T=C.lista.find(t=>t.id===ctlVia),x=T.itens.find(y=>y.id===id);
+    ctlForm(x?x.o:'Novo gasto · '+T.nome,[{k:'d',n:'Dia',t:'num',v:null},{k:'o',n:'O que foi',t:'txt',v:x?.o,req:1},{k:'v',n:'Valor (com − se te devolveram)',t:'num',v:x?.v,req:1}],o=>{const d=o.d==null?0:o.d;if(d&&!(Number.isInteger(d)&&d<=31&&d>0))return'Confira o dia.';return ctlSalva(c=>{const t=c.lista.find(y=>y.id===ctlVia),y=t.itens.find(z=>z.id===id),n={d,o:o.o,v:o.v};if(y)Object.assign(y,n);else t.itens.push({id:novoId(),...n})})},x&&(()=>ctlSalva(c=>{const t=c.lista.find(y=>y.id===ctlVia);t.itens=t.itens.filter(z=>z.id!==id)})));$('k0').value=x?x.d||'':ymOf(today)>=T.de.slice(0,7)&&hojeISO()<=T.ate?today.getDate():''}
+  else if(ac==='busca')viaAbre(C.lista.find(t=>t.id===ctlVia))
+  else if(ac==='ren'){const r=rendaLista().find(y=>y.mes===id);ctlForm('Renda · '+ymC(id),[{k:'bruto',n:'Bruto',t:'num',v:r.bruto},{k:'base',n:'Base',t:'num',v:r.base}],o=>docSalva('renda',d=>{let y=d.lista.find(z=>z.mes===id);if(!y){y={mes:id};d.lista.push(y);d.lista.sort((a,b)=>a.mes<b.mes?-1:1)}y.bruto=o.bruto;y.base=o.base}),null,'Líquido: '+(brl(r.liq||0))+', vem do quadro de recebidos do mês.')}
+  else if(ac==='rex'){const x=D.renda?.extra?.[id]||[];ctlForm('Renda extra · '+id,[{k:'a',n:'Férias',t:'num',v:x[0]},{k:'b',n:'13º',t:'num',v:x[1]},{k:'c',n:'PLR',t:'num',v:x[2]}],o=>docSalva('renda',d=>{d.extra={...(d.extra||{}),[id]:[o.a,o.b,o.c]}}))}
+}
+// viagem: escolher entre o que já foi lançado
+let WL=[],WT=null;
+const isoD=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+function viaAbre(T){WT=T;WL=[];const ja=new Set(T.itens.map(i=>i.lan).filter(Boolean)),q=i=>norm(i.o)+'|'+i.d+'|'+i.v,iguais=T.itens.filter(i=>!i.lan).map(q);
+  for(let m=addM(T.de.slice(0,7),-2),f=addM(T.ate.slice(0,7),1);m<=f;m=addM(m,1))for(const i of items(m)){if(i.t==='e'||!i.v||i.deb||ja.has(i.id)||/^\s*pag(amento|to)?\b/i.test(i.o)&&i.t==='s'||String(i.p||'').match(/^(\d+)\|/)?.[1]>1)continue;const n=+String(i.p||'').match(/\|(\d+)/)?.[1]||1,g=iguais.indexOf(q({...i,v:r2(i.v*n)}));if(g>=0){iguais.splice(g,1);continue}
+    const d=dataCompra(i,m),s=d?isoD(d):m+'-01';WL.push({id:i.id,o:i.o,c:i.c,s,v:r2(i.v*n),n,on:false,dn:s>=T.de&&s<=T.ate})}
+  WL.sort((a,b)=>b.dn-a.dn||(a.s<b.s?-1:a.s>b.s?1:0));$('wTitle').textContent='Trazer para '+T.nome;$('wQ').value='';viaPinta();$('dlgVia').showModal()}
+function viaPinta(){const q=norm($('wQ').value),L=WL.filter(x=>q?norm(x.o).includes(q):x.dn||x.on),s=WL.filter(x=>x.on);
+  $('wLista').innerHTML=L.map(x=>`<div class="ai${x.on?' on':''}"><label class="ah"><input type="checkbox" data-w="${esc(x.id)}"${x.on?' checked':''}><span>${esc(x.o)}<small>${fd(x.s)} · ${esc(x.c)}${x.n>1?' · '+x.n+' parcelas':''}</small></span><b>${fv(x.v)}</b></label></div>`).join('')||'<p class="hint" style="padding:12px">Nada encontrado. Procure pelo nome em outros dias.</p>';
+  $('wTot').textContent=s.length?s.length+(s.length>1?' gastos: ':' gasto: ')+brl(soma(s,x=>x.v)):''}
+$('wQ').addEventListener('input',viaPinta);
+$('wLista').addEventListener('change',e=>{const x=WL.find(y=>y.id===e.target.dataset.w);if(!x)return;x.on=e.target.checked;e.target.closest('.ai').classList.toggle('on',x.on);const s=WL.filter(y=>y.on);$('wTot').textContent=s.length?s.length+(s.length>1?' gastos: ':' gasto: ')+brl(soma(s,y=>y.v)):''});
+$('wTodos').onclick=()=>{const q=norm($('wQ').value),L=WL.filter(x=>q?norm(x.o).includes(q):x.dn),on=!L.every(x=>x.on);L.forEach(x=>x.on=on);viaPinta()};
+$('wCancel').onclick=()=>$('dlgVia').close();
+$('frmW').addEventListener('submit',async e=>{e.preventDefault();const s=WL.filter(x=>x.on);if(!s.length){$('wTot').textContent='Marque pelo menos um gasto.';return}$('dlgVia').close();
+  await ctlSalva(c=>{const t=c.lista.find(y=>y.id===WT.id);s.sort((a,b)=>a.s<b.s?-1:1).forEach(x=>t.itens.push({id:novoId(),lan:x.id,d:+x.s.slice(8),o:x.o,v:x.v}))});toast(s.length+(s.length>1?' gastos incluídos':' gasto incluído')+' na viagem')});
+
 // ---------- events ----------
 $('main').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -1342,6 +1497,7 @@ $('main').addEventListener('click',async e=>{
   else if(b.dataset.tg){if(b.dataset.tg==='pagas')verPagas=!verPagas;else if(b.dataset.tg==='zero')verZero=!verZero;else hist12=!hist12;render()}
   else if(b.dataset.hb){extraBlk.delete(b.dataset.hb);render()}
   else if(b.id==='newInv')openInv(null);
+  else if(b.dataset.ct)ctlAcao(b.dataset.ct);
   else if(b.id==='newRec')openRec(null);
   else if(b.dataset.rec)openRec(D.receber.lista.find(x=>x.id===b.dataset.rec));
   else if(b.id==='invAtu')openSal();
@@ -1383,7 +1539,7 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 });
 $('main').addEventListener('input',e=>{const nt=e.target.closest?.('tr.new');if(nt)previaParc(nt);const di=e.target.closest?.('td.di');if(di){const tr=di.closest('tr'),v=f=>[...tr.querySelectorAll('.cell')].find(x=>kParts(x.dataset.k).f===f)?.value||'',car=!!tr.querySelector('[data-k$=":v"]'),n=parseInt(e.target.value,10);di.querySelector('.wd').outerHTML=wdHtml({t:car?'c':'s',c:car?cardName(v('c')):'',d:n>=1&&n<=31?n:0,p:v('p').replace('/','|'),o:v('o'),sub:v('sub').toUpperCase()},cur)}
   if(e.target.id==='q'){q=e.target.value;clearTimeout(window._qt);window._qt=setTimeout(render,250)}});
-function route(){const h=location.hash.slice(1);view=['mes','anos','invest','patrimonio','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
+function route(){const h=location.hash.slice(1);view=['mes','anos','invest','patrimonio','controles','busca','conta'].includes(h)?h:'mes';if(loaded)render()}
 addEventListener('hashchange',route);
 addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft'&&(view==='mes'||view==='fixas')){cur=addM(cur,-1);render()}if(e.key==='ArrowRight'&&(view==='mes'||view==='fixas')){cur=addM(cur,1);render()}});
 addEventListener('claude:export',e=>e.detail.setRows('#main',items(cur).map(it=>({Dia:String(it.d??''),Conta:it.c,Descrição:it.o,Valor:brl(it.v),Tipo:{s:'Gasto',e:'Recebimento',c:'Cartão'}[it.t],Categoria:catName(it.cat),Grupo:it.sub||'',Parcela:it.p||''}))));
